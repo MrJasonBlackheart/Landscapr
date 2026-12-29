@@ -132,13 +132,13 @@ function greenhouse(): Group {
   const len = Math.hypot(W / 2, R - H) + 0.05;
   for (const s of [-1, 1]) {
     const p = box(g, len, 0.03, D, gl, s * (W / 4), H + (R - H) / 2 - 0.015, 0);
-    p.rotation.z = s * pitch;
+    p.rotation.z = -s * pitch;
   }
   box(g, 0.08, 0.08, D, frame, 0, R - 0.02, 0);
   for (const sx of [-1, 1]) for (let i = 0; i <= 4; i++) box(g, 0.05, H, 0.05, frame, sx * W / 2, 0.3, -D / 2 + (i * D) / 4);
   for (let i = 0; i <= 4; i++) {
     const z = -D / 2 + (i * D) / 4;
-    for (const s of [-1, 1]) box(g, len, 0.04, 0.04, frame, s * (W / 4), H + (R - H) / 2, z).rotation.z = s * pitch;
+    for (const s of [-1, 1]) box(g, len, 0.04, 0.04, frame, s * (W / 4), H + (R - H) / 2, z).rotation.z = -s * pitch;
   }
   box(g, 0.9, 1.5, 0.04, frame, 0, 0.3, D / 2 + 0.01).material = new MeshStandardMaterial({ color: '#dfe9e5', transparent: true, opacity: 0.45 });
   box(g, W - 0.5, 0.05, 0.5, woodMat(), 0, 0.9, -D / 2 + 0.4);
@@ -243,7 +243,7 @@ export const MODELS: ModelDef[] = [
   { id: 'planter', keywords: ['planter', 'raised bed', 'window box'], size: [1.2, 0.5, 0.8], build: planter },
   { id: 'lamp', keywords: ['lamp', 'light', 'lantern'], size: [0.3, 0.3, 1.2], build: lamp },
   { id: 'pool', keywords: ['pool', 'swimming', 'hot tub', 'spa'], size: [4.7, 8.7, 0.15], build: pool },
-  { id: 'flowers', keywords: ['flower', 'rose', 'tulip', 'daisy', 'lavender', 'perennial', 'garden bed'], size: [1, 1, 0.5], build: flowers },
+  { id: 'flowers', keywords: ['flower', 'rose', 'tulip', 'daisy', 'lavender', 'perennial'], size: [1, 1, 0.5], build: flowers },
   { id: 'palm', keywords: ['palm'], size: [3.5, 3.5, 5], build: palm },
   { id: 'conifer', keywords: ['pine', 'spruce', 'fir', 'cedar', 'conifer', 'evergreen', 'cypress', 'juniper', 'arborvitae'], size: [3, 3, 7], build: conifer },
   { id: 'tree', keywords: ['tree', 'oak', 'maple', 'birch', 'elm', 'willow', 'cherry', 'apple', 'magnolia', 'ash', 'beech'], size: [4, 4, 8], plant: true },

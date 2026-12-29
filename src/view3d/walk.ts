@@ -207,6 +207,90 @@ function buildModel(s: ShapeObject, def: ModelDef): Group {
   return g;
 }
 
+const isBed = (s: ShapeObject) => (s.surface === 'mulch' || s.surface === 'soil') && !(s.w < 0.3 || s.h < 0.3);
+
+/** A garden bed: the box at the user's height, filled with rows of vegetables that grow above it. */
+function buildVeggieBed(s: ShapeObject): Group {
+  const g = new Group();
+  const base = heightOf(s);
+  const soil = { ...s, surface: 'soil' as const };
+  g.add(s.kind === 'rect' ? buildBox(soil) : buildDisc(soil));
+
+  const rnd = seeded(hash(s.id));
+  const lm = (color: string) => new MeshStandardMaterial({ color, roughness: 0.85 });
+  const blob = new IcosahedronGeometry(1, 1);
+  const mats = {
+    lettuce: [lm('#8fd14f'), lm('#b5d96a'), lm('#c0566a')],
+    kale: [lm('#4a8f66'), lm('#5aa27a')],
+    cabbage: [lm('#a9d49a'), lm('#7fb685')],
+    tomato: lm('#4f9e3c'),
+    pepper: lm('#62b04a'),
+  };
+  const red = new MeshStandardMaterial({ color: '#d6382b', roughness: 0.4 });
+  const orange = new MeshStandardMaterial({ color: '#f08a24', roughness: 0.4 });
+  const stake = flat('#8a6d4d', 1);
+  const stakeGeo = new CylinderGeometry(0.012, 0.012, 1.1, 5);
+  const fruit = new SphereGeometry(0.035, 8, 6);
+
+  const add = (m: Material, x: number, y: number, z: number, rx: number, ry: number, rz: number) => {
+    const b = new Mesh(blob, m);
+    b.position.set(x, y, z);
+    b.scale.set(rx, ry, rz);
+    b.rotation.y = rnd() * 6;
+    b.castShadow = true;
+    return b;
+  };
+
+  const inset = 0.2;
+  const spacing = Math.max(0.42, Math.sqrt((s.w * s.h) / 260));
+  const alongX = s.w >= s.h;
+  const rows = Math.max(1, Math.floor(((alongX ? s.h : s.w) - inset * 2) / spacing) + 1);
+  const cols = Math.max(1, Math.floor(((alongX ? s.w : s.h) - inset * 2) / spacing) + 1);
+  const types = ['lettuce', 'tomato', 'kale', 'pepper', 'cabbage'] as const;
+  const cx = s.x + s.w / 2;
+  const cz = s.y + s.h / 2;
+
+  for (let r = 0; r < rows; r++) {
+    const type = types[(r + Math.floor(rnd() * 2)) % types.length];
+    for (let c = 0; c < cols; c++) {
+      const a = rows === 1 ? 0 : -((alongX ? s.h : s.w) / 2 - inset) + (r * ((alongX ? s.h : s.w) - inset * 2)) / (rows - 1);
+      const b = cols === 1 ? 0 : -((alongX ? s.w : s.h) / 2 - inset) + (c * ((alongX ? s.w : s.h) - inset * 2)) / (cols - 1);
+      const lx = (alongX ? b : a) + (rnd() - 0.5) * 0.06;
+      const lz = (alongX ? a : b) + (rnd() - 0.5) * 0.06;
+      if (s.kind === 'ellipse' && (lx / (s.w / 2 - inset * 0.5)) ** 2 + (lz / (s.h / 2 - inset * 0.5)) ** 2 > 1) continue;
+      const p = new Group();
+      p.position.set(cx + lx, base, cz + lz);
+      if (type === 'lettuce') {
+        const m = mats.lettuce[Math.floor(rnd() * 3)];
+        for (let i = 0; i < 3; i++) p.add(add(m, (rnd() - 0.5) * 0.08, 0.07 + i * 0.03, (rnd() - 0.5) * 0.08, 0.15 - i * 0.03, 0.08, 0.15 - i * 0.03));
+      } else if (type === 'kale') {
+        for (let i = 0; i < 4; i++) p.add(add(mats.kale[i % 2], (rnd() - 0.5) * 0.12, 0.14 + i * 0.08, (rnd() - 0.5) * 0.12, 0.17, 0.1, 0.13));
+      } else if (type === 'cabbage') {
+        p.add(add(mats.cabbage[0], 0, 0.14, 0, 0.14, 0.13, 0.14), add(mats.cabbage[1], 0, 0.06, 0, 0.22, 0.05, 0.22));
+      } else if (type === 'pepper') {
+        for (let i = 0; i < 3; i++) p.add(add(mats.pepper, (rnd() - 0.5) * 0.1, 0.15 + i * 0.13, (rnd() - 0.5) * 0.1, 0.17, 0.15, 0.17));
+        for (let i = 0; i < 3; i++) {
+          const f = new Mesh(fruit, i % 2 ? red : orange);
+          f.position.set((rnd() - 0.5) * 0.3, 0.12 + rnd() * 0.3, (rnd() - 0.5) * 0.3);
+          p.add(f);
+        }
+      } else {
+        const st = new Mesh(stakeGeo, stake);
+        st.position.y = 0.55;
+        p.add(st);
+        for (let i = 0; i < 4; i++) p.add(add(mats.tomato, (rnd() - 0.5) * 0.1, 0.28 + i * 0.22, (rnd() - 0.5) * 0.1, 0.22, 0.2, 0.22));
+        for (let i = 0; i < 5; i++) {
+          const f = new Mesh(fruit, red);
+          f.position.set((rnd() - 0.5) * 0.35, 0.25 + rnd() * 0.7, (rnd() - 0.5) * 0.35);
+          p.add(f);
+        }
+      }
+      g.add(p);
+    }
+  }
+  return g;
+}
+
 function buildLine(l: LineObject): Group {
   const g = new Group();
   const dx = l.b.x - l.a.x;
@@ -263,6 +347,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     const water = s.surface === 'water' && s.kind === 'ellipse';
     const def = models.get(s.id);
     if (def) scene.add(buildModel(s, def));
+    else if (isBed(s)) scene.add(buildVeggieBed(s));
     else if (water) scene.add(buildPond(s));
     else if (s.surface === 'foliage' && s.kind === 'ellipse') scene.add(buildPlant(s));
     else scene.add(s.kind === 'rect' ? buildBox(s) : buildDisc(s));
