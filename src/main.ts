@@ -10,7 +10,7 @@ import { drawBackground, drawObjects } from './canvas/draw';
 import { screenToWorld, sliderToZoom, worldToScreen, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
-import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, sunSamples, type ShadeMap } from './shade';
+import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, sunSamples, type ShadeMap } from './shade';
 import { makeShareLink, readShareLink } from './store/share';
 import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
 
@@ -66,6 +66,8 @@ function resize() {
 let shadeOn = false;
 let shadeMap: ShadeMap | null = null;
 let shadeBitmap: HTMLCanvasElement | null = null;
+let lightOn = false;
+let heatBitmap: HTMLCanvasElement | null = null;
 let queued = false;
 function schedule() {
   if (queued) return;
@@ -82,6 +84,15 @@ function schedule() {
       ctx.globalAlpha = 0.5;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(shadeBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
+      ctx.globalAlpha = 1;
+    }
+    if (lightOn && shadeMap && heatBitmap) {
+      const p = worldToScreen(store.view, shadeMap.x0, shadeMap.y0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 0.6;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(heatBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
       ctx.globalAlpha = 1;
     }
   });
@@ -472,17 +483,38 @@ for (const b of SUN_BANDS) {
   row.innerHTML = `<i style="background:rgb(${b.color.join(',')})"></i><span>${b.label}</span>`;
   legend.append(row);
 }
+const heatLegend = document.createElement('div');
+heatLegend.className = 'ui-heat';
+heatLegend.hidden = true;
+heatLegend.innerHTML =
+  `<div class="ui-heat__bar" style="background:linear-gradient(90deg,${HEAT_STOPS_CSS()})"></div><div class="ui-heat__scale"><span>0 h</span><span></span></div>`;
+const heatMax = heatLegend.querySelector('.ui-heat__scale span:last-child')!;
+function HEAT_STOPS_CSS() {
+  return [0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${heatColor(t).map(Math.round).join(',')})`).join(',');
+}
+const refreshSunPanel = () => {
+  siteEl.hidden = !(shadeOn || lightOn);
+  playRow.hidden = !shadeOn;
+  if (shadeMap) heatMax.textContent = `${maxHours(shadeMap).toFixed(1)} h`;
+};
 const shadeToggle = Toggle('Sun hours', false, (v) => {
   shadeOn = v;
   legend.hidden = !v;
   shadeTip.hidden = true;
-  siteEl.hidden = playRow.hidden = !v;
+  refreshSunPanel();
   if (!v) stopPlay();
   if (v) queueShade(true);
   schedule();
 });
-const sunPanel2d = Panel('Sun', shadeToggle.el, siteEl, playRow, legend);
-siteEl.hidden = playRow.hidden = true;
+const lightToggle = Toggle('Light map', false, (v) => {
+  lightOn = v;
+  heatLegend.hidden = !v;
+  refreshSunPanel();
+  if (v) queueShade(true);
+  schedule();
+});
+const sunPanel2d = Panel('Sun', shadeToggle.el, lightToggle.el, siteEl, playRow, legend, heatLegend);
+refreshSunPanel();
 const sunPanel3d = Panel('Sun');
 ui.append(sunPanel2d);
 sunUi.append(sunPanel3d);
@@ -493,7 +525,7 @@ function placeSite(in3d: boolean) {
   } else {
     sunPanel2d.insertBefore(siteEl, legend);
     sunPanel2d.insertBefore(playRow, legend);
-    siteEl.hidden = playRow.hidden = !shadeOn;
+    refreshSunPanel();
   }
 }
 function showSunInputs() {
@@ -514,7 +546,7 @@ document.body.append(shadeTip);
 let shadeKey = '';
 let shadeTimer = 0;
 function queueShade(force = false) {
-  if (!shadeOn) return;
+  if (!shadeOn && !lightOn) return;
   const key = JSON.stringify([sunSettings(), north()]) + store.plan.objects.length;
   const objs = store.plan.objects;
   if (!force && key === shadeKey && objs === shadeObjs) return;
@@ -523,14 +555,17 @@ function queueShade(force = false) {
   clearTimeout(shadeTimer);
   shadeTimer = window.setTimeout(() => {
     shadeMap = computeShade(store.plan.objects, sunSamples(sunSettings(), north()));
+    heatBitmap = shadeMap ? heatImage(shadeMap) : null;
+    refreshSunPanel();
     drawShadeNow();
+    schedule();
   }, 120);
 }
 let shadeObjs: unknown = null;
 store.subscribe(() => queueShade());
 canvas.addEventListener('pointermove', (e) => {
   const at = screenToWorld(store.view, e.offsetX, e.offsetY);
-  const hrs = shadeOn && shadeMap ? hoursAt(shadeMap, at.x, at.y) : null;
+  const hrs = (shadeOn || lightOn) && shadeMap ? hoursAt(shadeMap, at.x, at.y) : null;
   shadeTip.hidden = hrs === null;
   if (hrs === null) return;
   shadeTip.textContent = `${hrs.toFixed(1)} h · ${bandOf(hrs).label.split(' ').slice(0, -1).join(' ')}`;

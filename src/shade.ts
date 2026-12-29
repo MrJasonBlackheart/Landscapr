@@ -214,3 +214,39 @@ export function hoursAt(m: ShadeMap, x: number, y: number): number | null {
   const h = m.hours[j * m.nx + i];
   return h < 0 ? null : h;
 }
+
+/** Heat-map ramp (cool to hot) for `t` in 0..1. */
+export const HEAT_STOPS: [number, number, number][] = [
+  [38, 40, 120],
+  [110, 50, 150],
+  [200, 70, 110],
+  [245, 140, 50],
+  [255, 225, 80],
+];
+export function heatColor(t: number): [number, number, number] {
+  const x = Math.min(1, Math.max(0, t)) * (HEAT_STOPS.length - 1);
+  const i = Math.min(HEAT_STOPS.length - 2, Math.floor(x));
+  const f = x - i;
+  const a = HEAT_STOPS[i];
+  const b = HEAT_STOPS[i + 1];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+
+/** The most direct-sun hours any mapped cell gets (the top of the heat scale). */
+export const maxHours = (m: ShadeMap): number => m.hours.reduce((a, b) => (b > a ? b : a), 0);
+
+/** Static heat map of the day's direct sun, scaled from none to the sunniest spot on the plan. */
+export function heatImage(m: ShadeMap): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = m.nx;
+  c.height = m.ny;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(m.nx, m.ny);
+  const top = maxHours(m) || 1;
+  for (let k = 0; k < m.hours.length; k++) {
+    if (m.hours[k] < 0) continue;
+    img.data.set([...heatColor(m.hours[k] / top), 255], k * 4);
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}

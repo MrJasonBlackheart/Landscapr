@@ -188,6 +188,20 @@
   height: 12px;
   border-radius: 3px;
 }
+.ui-heat {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.ui-heat__bar {
+  height: 10px;
+  border-radius: var(--radius-sm);
+}
+.ui-heat__scale {
+  display: flex;
+  justify-content: space-between;
+}
 .ui-tip {
   position: fixed;
   z-index: 10;
