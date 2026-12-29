@@ -59,3 +59,8 @@ In 3D, a shape whose label contains a known word (e.g. "greenhouse", "bbq", "oak
 
 - Rock, brick, flagstone and turf surfaces use 512px photo textures from [Poly Haven](https://polyhaven.com) bundled in `src/assets/textures/` (procedural versions show until they load).
 - A shape label that no built-in model claims is matched against the Poly Haven model catalog (`src/view3d/polyhaven.ts`). The match (name contains the label's words, under 60k polys) is fetched on demand at 1k, cached by the browser, and replaces the shape in 3D. Ground, bed, water and planting surfaces are skipped; offline or no match keeps the normal shape. Light map mode draws shape outlines only, with no labels, so the heat map reads clearly.
+
+### Planters, tile size, monthly sun
+- Beds and shapes labeled "planter", "raised bed", "garden box" use the Poly Haven `planter_box_01` model in 3D (tiled along the long side).
+- Rock and brick textures tile at half size.
+- With Light map on, clicking the plan shows average direct-sun hours per day for each month at that spot (Esc closes).

@@ -142,41 +142,42 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
   return map;
 }
 
+function rayOf(m: ShadeMap, s: SunSample) {
+  const a = (s.azimuth * Math.PI) / 180;
+  const tan = Math.tan((s.altitude * Math.PI) / 180);
+  const reach = Math.min(MAX_REACH, m.tallest / tan);
+  return { dx: Math.sin(a), dy: -Math.cos(a), tan, steps: Math.ceil(reach / m.cell) };
+}
+
+/** Whether nothing taller blocks the line from cell (i, j) toward the sun. */
+function cellLit(m: ShadeMap, i: number, j: number, dx: number, dy: number, tan: number, steps: number): boolean {
+  const { nx, ny, cell, hm } = m;
+  const own = hm[j * nx + i];
+  for (let n = 1; n <= steps; n++) {
+    const d = n * cell;
+    const ci = Math.floor(i + 0.5 + (dx * d) / cell);
+    const cj = Math.floor(j + 0.5 + (dy * d) / cell);
+    if (ci < 0 || cj < 0 || ci >= nx || cj >= ny) break;
+    if (hm[cj * nx + ci] > own + d * tan) return false;
+  }
+  return true;
+}
+
 /** Marks (1) the mapped cells in direct sun for one sun position; `out` is reused between calls. A sun at or below the horizon lights nothing. */
 export function litMask(m: ShadeMap, s: SunSample | null, out: Uint8Array): Uint8Array {
-  const { nx, ny, cell, hm, near, tallest } = m;
+  const { nx, ny, near, tallest } = m;
   out.fill(0);
   if (!s || s.altitude <= 0) return out;
   if (tallest === 0) {
     for (let k = 0; k < out.length; k++) out[k] = near[k];
     return out;
   }
-  {
-    const a = (s.azimuth * Math.PI) / 180;
-    const dx = Math.sin(a);
-    const dy = -Math.cos(a);
-    const tan = Math.tan((s.altitude * Math.PI) / 180);
-    const reach = Math.min(MAX_REACH, tallest / tan);
-    const steps = Math.ceil(reach / cell);
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++) {
-        const k = j * nx + i;
-        if (!near[k]) continue;
-        const own = hm[k];
-        let lit = true;
-        for (let n = 1; n <= steps; n++) {
-          const d = n * cell;
-          const ci = Math.floor(i + 0.5 + (dx * d) / cell);
-          const cj = Math.floor(j + 0.5 + (dy * d) / cell);
-          if (ci < 0 || cj < 0 || ci >= nx || cj >= ny) break;
-          if (hm[cj * nx + ci] > own + d * tan) {
-            lit = false;
-            break;
-          }
-        }
-        if (lit) out[k] = 1;
-      }
-  }
+  const { dx, dy, tan, steps } = rayOf(m, s);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (near[k] && cellLit(m, i, j, dx, dy, tan, steps)) out[k] = 1;
+    }
   return out;
 }
 
@@ -249,4 +250,24 @@ export function heatImage(m: ShadeMap): HTMLCanvasElement {
   }
   g.putImageData(img, 0, 0);
   return c;
+}
+
+/** Average daily direct-sun hours at a point for each month (Jan..Dec), using the 15th of each month; null if the point isn't mapped. */
+export function monthlySun(m: ShadeMap, x: number, y: number, cfg: SunSettings, north: number): number[] | null {
+  const i = Math.floor((x - m.x0) / m.cell);
+  const j = Math.floor((y - m.y0) / m.cell);
+  if (i < 0 || j < 0 || i >= m.nx || j >= m.ny || !m.near[j * m.nx + i]) return null;
+  const year = cfg.date.slice(0, 4);
+  return Array.from({ length: 12 }, (_, mo) => {
+    const samples = sunSamples({ ...cfg, date: `${year}-${String(mo + 1).padStart(2, '0')}-15` }, north);
+    let lit = 0;
+    for (const s of samples) {
+      if (m.tallest === 0) lit++;
+      else {
+        const r = rayOf(m, s);
+        if (cellLit(m, i, j, r.dx, r.dy, r.tan, r.steps)) lit++;
+      }
+    }
+    return (lit * 10) / 60;
+  });
 }

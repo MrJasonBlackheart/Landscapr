@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeShade, hoursAt, litMask } from './shade';
+import { computeShade, hoursAt, litMask, monthlySun } from './shade';
 import type { LineObject } from './model/plan';
 
 const wall: LineObject = { id: 'w', type: 'line', a: { x: 0, y: -5 }, b: { x: 0, y: 5 }, dashed: false, locked: false, chain: 'c', height: 10 };
@@ -37,5 +37,14 @@ describe('litMask', () => {
     expect([at(m, lit, -1.5, 0), at(m, lit, 1.5, 0)]).toEqual([1, 0]);
     litMask(m, { azimuth: 270, altitude: -5 }, lit);
     expect(lit.every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('monthlySun', () => {
+  it('gives long summer days and short winter days at 40N, and null off the map', () => {
+    const m = computeShade([{ id: 's', type: 'shape', kind: 'rect', x: 0, y: 0, w: 4, h: 4, label: '', surface: 'plain', height: 0.2, locked: false } as never], [])!;
+    const mo = monthlySun(m, 2, 2, { lat: 40, lon: -95, date: '2026-06-21' }, 0)!;
+    expect(mo[5]).toBeGreaterThan(mo[11] + 3);
+    expect(monthlySun(m, 500, 500, { lat: 40, lon: -95, date: '2026-06-21' }, 0)).toBeNull();
   });
 });

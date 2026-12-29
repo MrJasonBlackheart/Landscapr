@@ -64,6 +64,9 @@ const seeded = (seed: number) => {
   };
 };
 
+/** Meters per texture tile; rock and brick are drawn at half size. */
+const tileOf = (surface: string) => (surface === 'rock' || surface === 'brick' ? TILE / 2 : TILE);
+
 function surfaceMaterial(kind: TextureKind, rx: number, ry: number, color = '#ffffff', bump = 0.4): MeshStandardMaterial {
   const map = surfaceTexture(kind, rx, ry);
   return new MeshStandardMaterial({ map, bumpMap: map, bumpScale: bump, color, roughness: 0.95, metalness: 0 });
@@ -114,7 +117,7 @@ function buildGround(ponds: ShapeObject[]): Mesh {
 
 function buildBox(s: ShapeObject): Mesh {
   const hgt = heightOf(s);
-  const top = s.surface === 'siding' ? flat('#6c6f74', 0.8) : surfaceMaterial(s.surface as TextureKind, s.w / TILE, s.h / TILE);
+  const top = s.surface === 'siding' ? flat('#6c6f74', 0.8) : surfaceMaterial(s.surface as TextureKind, s.w / tileOf(s.surface), s.h / tileOf(s.surface));
   const side =
     s.surface === 'siding'
       ? surfaceMaterial('siding', s.w / 4, hgt / 1, '#ffffff', 0.15)
@@ -129,7 +132,7 @@ function buildBox(s: ShapeObject): Mesh {
 /** Ground is a single textured face (no sides), so nothing dark shows when the camera starts on top of it. */
 function buildGroundSheet(s: ShapeObject): Mesh {
   const geo = s.kind === 'rect' ? new PlaneGeometry(s.w, s.h) : new CircleGeometry(1, 48);
-  const mesh = new Mesh(geo, surfaceMaterial(s.surface as TextureKind, s.w / TILE, s.h / TILE));
+  const mesh = new Mesh(geo, surfaceMaterial(s.surface as TextureKind, s.w / tileOf(s.surface), s.h / tileOf(s.surface)));
   mesh.rotation.x = -Math.PI / 2;
   if (s.kind !== 'rect') mesh.scale.set(s.w / 2, s.h / 2, 1);
   mesh.position.set(s.x + s.w / 2, heightOf(s), s.y + s.h / 2);
@@ -139,7 +142,7 @@ function buildGroundSheet(s: ShapeObject): Mesh {
 
 function buildDisc(s: ShapeObject): Mesh {
   const hgt = heightOf(s);
-  const top = surfaceMaterial(s.surface as TextureKind, s.w / TILE, s.h / TILE);
+  const top = surfaceMaterial(s.surface as TextureKind, s.w / tileOf(s.surface), s.h / tileOf(s.surface));
   const side = flat('#6b6558');
   const geo = new CylinderGeometry(1, 1, hgt, 48);
   const mesh = new Mesh(geo, [side, top, side]);
@@ -232,6 +235,8 @@ function buildModel(s: ShapeObject, def: ModelDef): Group {
 
 /** Surfaces that are ground cover or planting, never furniture, so labels there skip catalog lookup. */
 const FLAT_SURFACES = new Set(['mulch', 'soil', 'water', 'foliage', 'turf', 'paving', 'gravel', 'wood', 'rock', 'brick', 'flagstone']);
+const PLANTER_ID = 'planter_box_01';
+const PLANTER_LABEL = /planter|raised bed|garden (bed|box)|window box/i;
 const isBed = (s: ShapeObject) => (s.surface === 'mulch' || s.surface === 'soil') && !(s.w < 0.3 || s.h < 0.3);
 
 /** A garden bed: the box at the user's height, filled with rows of vegetables that grow above it. */
@@ -430,20 +435,34 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
 
   let stopped = false;
   /** Swaps a placeholder for a matching Poly Haven model once it has downloaded; failures keep the placeholder. */
-  const upgradeFromPolyHaven = (s: ShapeObject, placeholder: Object3D) => {
+  const upgradeFromPolyHaven = (s: ShapeObject, placeholder: Object3D, planter: boolean) => {
     void (async () => {
       try {
-        const asset = matchAsset(s.label, await catalog());
-        if (!asset) return;
-        const inner = await loadAsset(asset.id);
+        const id = planter ? PLANTER_ID : matchAsset(s.label, await catalog())?.id;
+        if (!id) return;
+        const first = await loadAsset(id);
         if (stopped) return;
-        const [nw, nd, nh] = sizeOf(inner);
-        const sx = s.w / nw;
-        const sz = s.h / nd;
-        inner.scale.set(sx, s.heightEdited ? heightOf(s) / nh : Math.min(sx, sz), sz);
-        inner.position.set(s.x + s.w / 2, 0, s.y + s.h / 2);
-        scene.remove(placeholder);
-        scene.add(inner);
+        const [nw, nd, nh] = sizeOf(first);
+        // Beds longer than the box repeat it along their long side instead of stretching it.
+        const alongX = s.w >= s.h;
+        const n = planter ? Math.max(1, Math.round((alongX ? s.w : s.h) / (alongX ? nw : nd))) : 1;
+        const cw = alongX ? s.w / n : s.w;
+        const ch = alongX ? s.h : s.h / n;
+        const sx = cw / nw;
+        const sz = ch / nd;
+        const bed = isBed(s);
+        const sy = s.heightEdited || bed ? heightOf(s) / nh : Math.min(sx, sz);
+        const group = new Group();
+        for (let i = 0; i < n; i++) {
+          const inner = i === 0 ? first : await loadAsset(id);
+          inner.scale.set(sx, sy, sz);
+          inner.position.set(s.x + cw / 2 + (alongX ? i * cw : 0), 0, s.y + ch / 2 + (alongX ? 0 : i * ch));
+          group.add(inner);
+        }
+        if (stopped) return;
+        if (bed) placeholder.children[0].visible = false; // keep the vegetables, swap only the box
+        else scene.remove(placeholder);
+        scene.add(group);
       } catch {
         /* offline or unavailable: keep the placeholder */
       }
@@ -475,7 +494,8 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
               ? buildBox(s)
               : buildDisc(s);
     scene.add(obj);
-    if (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface)) upgradeFromPolyHaven(s, obj);
+    const planter = !def && (isBed(s) || PLANTER_LABEL.test(s.label));
+    if (planter || (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface))) upgradeFromPolyHaven(s, obj, planter);
   }
   for (const o of plan.objects) if (o.type === 'line') scene.add(buildLine(o));
 

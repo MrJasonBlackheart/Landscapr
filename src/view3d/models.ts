@@ -144,16 +144,6 @@ function greenhouse(): Group {
   return g;
 }
 
-function planter(): Group {
-  const g = new Group();
-  const w = woodMat();
-  box(g, 1.2, 0.5, 0.5, w, 0, 0, 0);
-  box(g, 1.1, 0.04, 0.4, mat('#3b2a1e', 1), 0, 0.5, 0);
-  const leaf = mat('#4f9a3f', 1);
-  for (let i = 0; i < 5; i++) part(g, new IcosahedronGeometry(0.17, 1), leaf, -0.45 + i * 0.22, 0.65, (i % 2 ? 0.07 : -0.07));
-  return g;
-}
-
 function lamp(): Group {
   const g = new Group();
   const m = mat('#2b2f33', 0.4, 0.6);
@@ -233,7 +223,6 @@ export const MODELS: ModelDef[] = [
   { id: 'picnic table', keywords: ['picnic', 'table', 'dining'], size: [1.8, 1.5, 0.8], build: table },
   { id: 'bench', keywords: ['bench', 'seat', 'swing'], size: [1.8, 0.55, 0.95], build: bench },
   { id: 'umbrella', keywords: ['umbrella', 'parasol'], size: [2.8, 2.8, 2.7], build: umbrella },
-  { id: 'planter', keywords: ['planter', 'raised bed', 'window box'], size: [1.2, 0.5, 0.8], build: planter },
   { id: 'lamp', keywords: ['lamp', 'light', 'lantern'], size: [0.3, 0.3, 1.2], build: lamp },
   { id: 'pool', keywords: ['pool', 'swimming', 'hot tub', 'spa'], size: [4.7, 8.7, 0.15], build: pool },
   { id: 'flowers', keywords: ['flower', 'rose', 'tulip', 'daisy', 'lavender', 'perennial'], size: [1, 1, 0.5], build: flowers },

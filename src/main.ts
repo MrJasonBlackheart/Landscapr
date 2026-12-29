@@ -10,7 +10,7 @@ import { drawBackground, drawObjects } from './canvas/draw';
 import { screenToWorld, sliderToZoom, worldToScreen, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
-import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, sunSamples, type ShadeMap } from './shade';
+import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, sunSamples, type ShadeMap } from './shade';
 import { makeShareLink, readShareLink } from './store/share';
 import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
 
@@ -508,6 +508,7 @@ const shadeToggle = Toggle('Sun hours', false, (v) => {
 const lightToggle = Toggle('Light map', false, (v) => {
   lightOn = v;
   heatLegend.hidden = !v;
+  if (!v) sunPop.hidden = true;
   refreshSunPanel();
   if (v) queueShade(true);
   schedule();
@@ -572,6 +573,48 @@ canvas.addEventListener('pointermove', (e) => {
   shadeTip.style.top = `${e.clientY + 14}px`;
 });
 canvas.addEventListener('pointerleave', () => (shadeTip.hidden = true));
+
+// Light map: click a spot for its average daily sun by month.
+const sunPop = document.createElement('div');
+sunPop.className = 'ui-pop';
+sunPop.hidden = true;
+document.body.append(sunPop);
+const hidePop = () => (sunPop.hidden = true);
+let downAt: { x: number; y: number } | null = null;
+canvas.addEventListener('pointerdown', (e) => (downAt = { x: e.clientX, y: e.clientY }));
+canvas.addEventListener('pointerup', (e) => {
+  const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4 : true;
+  if (moved || !lightOn || !shadeMap || isPanning()) return hidePop();
+  const at = screenToWorld(store.view, e.offsetX, e.offsetY);
+  const months = monthlySun(shadeMap, at.x, at.y, sunSettings(), north());
+  if (!months) return hidePop();
+  const top = Math.max(1, ...months);
+  sunPop.replaceChildren();
+  months.forEach((h, i) => {
+    const col = document.createElement('div');
+    col.className = 'ui-pop__col';
+    const val = document.createElement('span');
+    val.className = 'ui-pop__val';
+    val.textContent = h.toFixed(1);
+    const bar = document.createElement('div');
+    bar.className = 'ui-pop__bar';
+    bar.style.height = `${(h / top) * 80}px`;
+    bar.style.background = `rgb(${heatColor(h / top).map(Math.round).join(',')})`;
+    const mo = document.createElement('span');
+    mo.className = 'ui-pop__mo';
+    mo.textContent = 'JFMAMJJASOND'[i];
+    col.append(val, bar, mo);
+    sunPop.append(col);
+  });
+  const unit = document.createElement('span');
+  unit.className = 'ui-pop__unit';
+  unit.textContent = 'sun h/day';
+  sunPop.append(unit);
+  sunPop.hidden = false;
+  sunPop.style.left = `${Math.min(e.clientX + 12, innerWidth - 300)}px`;
+  sunPop.style.top = `${Math.min(e.clientY + 12, innerHeight - 170)}px`;
+});
+addEventListener('keydown', (e) => e.key === 'Escape' && hidePop());
 
 function startPlay() {
   playing = true;
