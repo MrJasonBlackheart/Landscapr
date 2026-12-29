@@ -170,6 +170,7 @@ function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c:
 }
 
 function shapeLabel(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, unit: Plan['settings']['unit'], c: ObjectColors, showSize: boolean) {
+  if (isGround(s)) return;
   const [cx, cy] = center(view, s);
   const room = Math.min(s.w, s.h) * view.zoom;
   const maxW = s.w * view.zoom - 12;
