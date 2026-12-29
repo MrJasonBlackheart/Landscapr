@@ -62,7 +62,7 @@ function schedule() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const bg = store.plan.background;
+    const bg = SHOW_PHOTO_PANEL ? store.plan.background : null;
     const underlay = bg && bgImage ? () => drawBackground(ctx, dpr, store.view, bg, bgImage!) : undefined;
     drawGrid(ctx, w, h, dpr, store.view, gridMeters(store.plan.settings), colors, underlay);
     drawObjects(ctx, dpr, store.view, store.plan, store.editor, objectColors);
@@ -211,12 +211,15 @@ bgActions.append(scaleBtn, moveBtn);
 const opacityField = Field('Opacity', opacity.el);
 const bgPanel = Panel('Photo', addBtn, bgActions, opacityField, calBox, removeBtn, file);
 
+// Photo tracing is built but hidden for now; flip to true to bring it back.
+const SHOW_PHOTO_PANEL = false;
+
 ui.append(
   Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el)),
   Panel('Tool', toolSeg.el, hint),
   Panel('Shapes', palette),
   selPanel,
-  bgPanel,
+  ...(SHOW_PHOTO_PANEL ? [bgPanel] : []),
 );
 
 const slider = Slider((t) => {
@@ -274,4 +277,4 @@ function syncUi() {
 store.subscribe(syncUi);
 syncUi();
 resize();
-loadImage().then((b) => store.plan.background && setBgImage(b));
+if (SHOW_PHOTO_PANEL) loadImage().then((b) => store.plan.background && setBgImage(b));
