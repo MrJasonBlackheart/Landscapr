@@ -82,18 +82,18 @@ export interface NumberInputHandle {
 export function NumberInput(
   value: number,
   onChange: (v: number) => void,
-  opts: { min?: number; step?: number } = {},
+  opts: { min?: number; step?: number; signed?: boolean } = {},
 ): NumberInputHandle {
   const el = document.createElement('input');
   el.type = 'number';
   el.className = 'ui-input';
-  el.min = String(opts.min ?? 0);
+  if (!opts.signed) el.min = String(opts.min ?? 0);
   el.step = String(opts.step ?? 'any');
   let last = value;
   el.value = String(value);
   el.addEventListener('input', () => {
     const v = el.valueAsNumber;
-    if (isFinite(v) && v > (opts.min ?? 0)) {
+    if (isFinite(v) && (opts.signed || v > (opts.min ?? 0))) {
       last = v;
       onChange(v);
     }

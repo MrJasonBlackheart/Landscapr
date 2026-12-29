@@ -27,9 +27,13 @@ import {
   WebGLRenderer,
   Path,
   Vector2,
-  type BufferGeometry,
+  Vector3,
+  Line,
+  LineBasicMaterial,
+  BufferGeometry,
 } from 'three';
 import { heightOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
+import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
 import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
 
@@ -41,6 +45,8 @@ const SKY_HORIZON = new Color('#dcecf7');
 
 export interface Walk {
   stop(): void;
+  /** Moves the sun to `minutes` after local midnight on the configured day. */
+  setSun(cfg: SunSettings, minutes: number): void;
 }
 
 const hash = (s: string) => {
@@ -70,18 +76,22 @@ function ellipsePoints(cx: number, cz: number, rx: number, rz: number, n = 48): 
   });
 }
 
-function skyDome(): Mesh {
+function skyDome() {
   const geo = new SphereGeometry(400, 24, 16);
   const pos = geo.attributes.position;
-  const colors: number[] = [];
+  const colorAttr = new Float32BufferAttribute(new Float32Array(pos.count * 3), 3);
+  geo.setAttribute('color', colorAttr);
   const c = new Color();
-  for (let i = 0; i < pos.count; i++) {
-    const t = Math.max(0, Math.min(1, pos.getY(i) / 300));
-    c.copy(SKY_HORIZON).lerp(SKY_TOP, Math.pow(t, 0.6));
-    colors.push(c.r, c.g, c.b);
-  }
-  geo.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  return new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
+  const update = (top: Color, horizon: Color) => {
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.max(0, Math.min(1, pos.getY(i) / 300));
+      c.copy(horizon).lerp(top, Math.pow(t, 0.6));
+      colorAttr.setXYZ(i, c.r, c.g, c.b);
+    }
+    colorAttr.needsUpdate = true;
+  };
+  const mesh = new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
+  return { mesh, update };
 }
 
 function buildGround(ponds: ShapeObject[]): Mesh {
@@ -325,8 +335,10 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
 
   const scene = new Scene();
   scene.fog = new Fog(SKY_HORIZON.getHex(), 60, 260);
-  scene.add(skyDome());
-  scene.add(new HemisphereLight(0xdcecff, 0x6b7a5a, 1.1), new AmbientLight(0xffffff, 0.25));
+  const sky = skyDome();
+  scene.add(sky.mesh);
+  const hemi = new HemisphereLight(0xdcecff, 0x6b7a5a, 1.1);
+  scene.add(hemi, new AmbientLight(0xffffff, 0.25));
   const sun = new DirectionalLight(0xfff1d6, 2.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -338,6 +350,68 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
+
+  // Sun state: direction drives the light, sky colors and the on-screen sun disc and day path.
+  // Plan north is up on the 2D canvas (-z here), east is +x.
+  const sunDir = new Vector3(0.4, 0.8, 0.3).normalize();
+  const sunDisc = new Mesh(new SphereGeometry(9, 16, 12), new MeshBasicMaterial({ color: '#fff2b0', fog: false }));
+  const pathMat = new LineBasicMaterial({ color: '#ffd37a', fog: false, transparent: true, opacity: 0.8 });
+  const tickMat = new MeshBasicMaterial({ color: '#ffd37a', fog: false });
+  const tickGeo = new SphereGeometry(2.2, 8, 6);
+  const path = new Group();
+  scene.add(sunDisc, path);
+  const SKY_R = 340;
+  const toDir = (az: number, alt: number, out = new Vector3()) => {
+    const a = (az * Math.PI) / 180;
+    const e = (alt * Math.PI) / 180;
+    return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+  };
+  const NIGHT_TOP = new Color('#0a1230');
+  const NIGHT_HOR = new Color('#1b2442');
+  const GLOW = new Color('#f2a066');
+  const WARM = new Color('#ffb066');
+  const WHITE = new Color('#fff1d6');
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  let pathKey = '';
+  const setSun = (cfg: SunSettings, minutes: number) => {
+    const key = `${cfg.lat},${cfg.lon},${cfg.date}`;
+    if (key !== pathKey) {
+      pathKey = key;
+      for (const c of [...path.children]) {
+        path.remove(c);
+        (c as Mesh).geometry?.dispose();
+      }
+      const pts: Vector3[] = [];
+      for (let m = 0; m <= 1440; m += 10) {
+        const p = sunAt(cfg, m);
+        if (p.altitude > 0) pts.push(toDir(p.azimuth, p.altitude).multiplyScalar(SKY_R));
+        else if (pts.length > 1) break;
+      }
+      if (pts.length > 1) path.add(new Line(new BufferGeometry().setFromPoints(pts), pathMat));
+      for (let h = 0; h < 24; h++) {
+        const p = sunAt(cfg, h * 60);
+        if (p.altitude <= 0) continue;
+        const t = new Mesh(tickGeo, tickMat);
+        t.position.copy(toDir(p.azimuth, p.altitude).multiplyScalar(SKY_R));
+        path.add(t);
+      }
+    }
+    const p = sunAt(cfg, minutes);
+    toDir(p.azimuth, p.altitude, sunDir);
+    sunDisc.position.copy(sunDir).multiplyScalar(SKY_R);
+    sunDisc.visible = p.altitude > -2;
+    const day = clamp01((p.altitude + 6) / 30);
+    const glow = clamp01(1 - Math.abs(p.altitude - 2) / 10);
+    const top = NIGHT_TOP.clone().lerp(SKY_TOP, day);
+    const hor = NIGHT_HOR.clone().lerp(SKY_HORIZON, day).lerp(GLOW, glow * 0.7);
+    sky.update(top, hor);
+    (scene.fog as Fog).color.copy(hor);
+    hemi.intensity = 0.15 + 0.95 * day;
+    sun.intensity = 2.6 * clamp01(Math.sin((Math.max(0, p.altitude) * Math.PI) / 180) * 4);
+    sun.color.copy(WARM).lerp(WHITE, clamp01(p.altitude / 25));
+    sun.castShadow = p.altitude > 0.5;
+  };
+  setSun(defaultSun(), 12 * 60);
 
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
   const models = new Map(shapes.map((s) => [s.id, modelFor(s.label)] as const));
@@ -381,7 +455,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
 
   const keys = new Set<string>();
   const onKey = (e: KeyboardEvent, down: boolean) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
     const k = e.key.toLowerCase();
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
       e.preventDefault();
@@ -408,9 +482,25 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     drag = { x: e.clientX, y: e.clientY };
   };
   const up = () => (drag = null);
+  const setFov = (f: number) => {
+    camera.fov = Math.max(15, Math.min(90, f));
+    camera.updateProjectionMatrix();
+  };
+  let gestureFov = 70;
+  const gStart = (e: Event) => {
+    e.preventDefault();
+    gestureFov = camera.fov;
+  };
+  const gChange = (e: Event) => {
+    e.preventDefault();
+    setFov(gestureFov / ((e as Event & { scale: number }).scale || 1));
+  };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    if (e.ctrlKey) return;
+    if (e.ctrlKey) {
+      setFov(camera.fov * Math.exp(e.deltaY * 0.012));
+      return;
+    }
     move(-e.deltaY * 0.02, e.deltaX * 0.02);
   };
   canvas.addEventListener('pointerdown', down);
@@ -418,6 +508,8 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', wheel, { passive: false });
+  canvas.addEventListener('gesturestart', gStart);
+  canvas.addEventListener('gesturechange', gChange);
 
   let raf = 0;
   let last = performance.now();
@@ -432,12 +524,13 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     camera.position.set(pos.x, EYE, pos.z);
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     sun.target.position.set(pos.x, 0, pos.z);
-    sun.position.set(pos.x + 30, 50, pos.z + 20);
+    sun.position.set(pos.x + sunDir.x * 80, sunDir.y * 80, pos.z + sunDir.z * 80);
     renderer.render(scene, camera);
   };
   raf = requestAnimationFrame(frame);
 
   return {
+    setSun,
     stop() {
       cancelAnimationFrame(raf);
       ro.disconnect();
@@ -449,6 +542,8 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', up);
       canvas.removeEventListener('wheel', wheel);
+      canvas.removeEventListener('gesturestart', gStart);
+      canvas.removeEventListener('gesturechange', gChange);
       scene.traverse((o: Object3D) => {
         const m = o as Mesh;
         (m.geometry as BufferGeometry | undefined)?.dispose();

@@ -37,11 +37,15 @@ Vite + TypeScript, Canvas 2D (no framework).
 
 The **2D / 3D** toggle (top center) switches between planning and a first-person walkthrough of the current plan.
 
-- **Move:** `W A S D` or arrow keys (hold `Shift` to run); two-finger scroll also moves. **Look:** click and drag.
+- **Move:** `W A S D` or arrow keys (hold `Shift` to run); two-finger scroll also moves. **Look:** click and drag. **Zoom:** trackpad pinch (changes field of view).
 - **Exit:** `Esc` or the toggle. The scene is a snapshot taken when you enter 3D.
 - Each shape has an editable **3D height** (depth for water) in the Selection panel; the **House** preset adds a building.
 - Surfaces use procedural textures (`src/view3d/textures.ts`); trees and shrubs are generated plants. Scene code is in `src/view3d/walk.ts` and is lazy-loaded, so 2D stays light.
 - Share links include heights, so the walkthrough works for recipients.
+
+### Sun path
+
+The Sun panel (bottom of 3D) takes latitude, longitude and a date; **Play** animates the sun across that day and the slider scrubs any time. Light, shadows and sky follow the sun, and the day's arc is drawn in the sky. Plan north is the top of the 2D canvas. Clock times use your browser's time zone. Settings are saved per project and travel in share links. Math is in `src/sun.ts`.
 
 ### Label → 3D model
 

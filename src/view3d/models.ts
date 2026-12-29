@@ -141,13 +141,6 @@ function greenhouse(): Group {
     for (const s of [-1, 1]) box(g, len, 0.04, 0.04, frame, s * (W / 4), H + (R - H) / 2, z).rotation.z = -s * pitch;
   }
   box(g, 0.9, 1.5, 0.04, frame, 0, 0.3, D / 2 + 0.01).material = new MeshStandardMaterial({ color: '#dfe9e5', transparent: true, opacity: 0.45 });
-  box(g, W - 0.5, 0.05, 0.5, woodMat(), 0, 0.9, -D / 2 + 0.4);
-  const pot = mat('#b0643f', 0.9);
-  for (let i = 0; i < 4; i++) {
-    const x = -W / 2 + 0.6 + i * 0.6;
-    cyl(g, 0.1, 0.16, pot, x, 0.95, -D / 2 + 0.4, 10);
-    part(g, new SphereGeometry(0.15, 8, 6), mat('#3d8a3a', 1), x, 1.2, -D / 2 + 0.4);
-  }
   return g;
 }
 

@@ -19,6 +19,8 @@ export interface PlanSettings {
   gridSize: number;
   /** Drawing and dragging snap to the grid; off = free-form. Missing (older saves) means on. */
   snap?: boolean;
+  /** Where and when the 3D sun is computed. */
+  sun?: { lat: number; lon: number; date: string };
 }
 
 export interface Pt {

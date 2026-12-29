@@ -9,6 +9,7 @@ import { attachTools } from './canvas/tools';
 import { drawBackground, drawObjects } from './canvas/draw';
 import { screenToWorld, sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
+import { clockLabel, defaultSun, sunAt } from './sun';
 import { makeShareLink, readShareLink } from './store/share';
 import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput } from './ui/components';
 
@@ -18,6 +19,7 @@ const ui = document.getElementById('ui') as HTMLElement;
 const canvas3d = document.getElementById('canvas3d') as HTMLCanvasElement;
 const modeUi = document.getElementById('mode') as HTMLElement;
 const zoomUi = document.getElementById('zoom') as HTMLElement;
+const sunUi = document.getElementById('sun') as HTMLElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 
 const css = getComputedStyle(document.documentElement);
@@ -349,7 +351,67 @@ readShareLink().then((shared) => {
 });
 
 // 2D / 3D walkthrough toggle. The 3D code (three.js) loads only when first used.
-let walk: { stop(): void } | null = null;
+let walk: { stop(): void; setSun(cfg: { lat: number; lon: number; date: string }, minutes: number): void } | null = null;
+
+// Sun panel (3D only): location, day, a play button and a time-of-day slider.
+const sunSettings = () => store.plan.settings.sun ?? defaultSun();
+let sunMinutes = 12 * 60;
+let playing = false;
+let playRaf = 0;
+const pushSun = () => walk?.setSun(sunSettings(), sunMinutes);
+const setSunField = (patch: Partial<ReturnType<typeof sunSettings>>) => {
+  update({ sun: { ...sunSettings(), ...patch } });
+  pushSun();
+};
+const lat = NumberInput(sunSettings().lat, (v) => setSunField({ lat: Math.max(-90, Math.min(90, v)) }), { signed: true });
+const lon = NumberInput(sunSettings().lon, (v) => setSunField({ lon: Math.max(-180, Math.min(180, v)) }), { signed: true });
+const day = TextInput(sunSettings().date, (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && setSunField({ date: v }));
+day.el.type = 'date';
+const timeSlider = Slider(
+  (v) => {
+    sunMinutes = v;
+    timeSlider.set(v, clockLabel(v));
+    pushSun();
+  },
+  'Time of day',
+  { min: 0, max: 1439, tick: false },
+);
+const playBtn = Button('Play', () => (playing ? stopPlay() : startPlay()));
+const sunRow = document.createElement('div');
+sunRow.className = 'ui-row';
+sunRow.append(Field('Latitude', lat.el), Field('Longitude', lon.el));
+const playRow = document.createElement('div');
+playRow.className = 'ui-row';
+playRow.append(playBtn, timeSlider.el);
+sunUi.append(Panel('Sun', sunRow, Field('Date', day.el), playRow));
+function showSunInputs() {
+  const cfg = sunSettings();
+  lat.set(cfg.lat);
+  lon.set(cfg.lon);
+  day.set(cfg.date);
+  timeSlider.set(sunMinutes, clockLabel(sunMinutes));
+}
+function startPlay() {
+  playing = true;
+  playBtn.textContent = 'Pause';
+  let last = performance.now();
+  const tick = (now: number) => {
+    playRaf = requestAnimationFrame(tick);
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    // One hour per second by day, faster through the night.
+    const speed = sunAt(sunSettings(), sunMinutes).altitude > 0 ? 60 : 240;
+    sunMinutes = (sunMinutes + dt * speed) % 1440;
+    timeSlider.set(sunMinutes, clockLabel(sunMinutes));
+    pushSun();
+  };
+  playRaf = requestAnimationFrame(tick);
+}
+function stopPlay() {
+  playing = false;
+  playBtn.textContent = 'Play';
+  cancelAnimationFrame(playRaf);
+}
 const mode = Segmented<'2d' | '3d'>(
   [
     { value: '2d', label: '2D' },
@@ -370,7 +432,12 @@ async function setMode(m: '2d' | '3d') {
     canvas.hidden = ui.hidden = zoomUi.hidden = true;
     canvas3d.hidden = false;
     walk = startWalk(canvas3d, store.plan, screenToWorld(store.view, w / 2, h / 2));
+    sunUi.hidden = false;
+    showSunInputs();
+    pushSun();
   } else {
+    stopPlay();
+    sunUi.hidden = true;
     walk?.stop();
     walk = null;
     canvas3d.hidden = true;
@@ -379,5 +446,5 @@ async function setMode(m: '2d' | '3d') {
   }
 }
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && walk) setMode('2d');
+  if (e.key === 'Escape' && walk && !(e.target instanceof HTMLInputElement)) setMode('2d');
 });
