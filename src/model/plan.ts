@@ -37,12 +37,74 @@ export interface LineObject {
   chain: string;
 }
 
-/** Step 3 adds shapes/labels to this union. */
-export type PlanObject = LineObject;
+export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage';
+
+export const SURFACES: { value: Surface; label: string }[] = [
+  { value: 'plain', label: 'Plain' },
+  { value: 'mulch', label: 'Mulch' },
+  { value: 'soil', label: 'Soil' },
+  { value: 'gravel', label: 'Gravel' },
+  { value: 'paving', label: 'Paving' },
+  { value: 'wood', label: 'Wood' },
+  { value: 'turf', label: 'Turf' },
+  { value: 'water', label: 'Water' },
+  { value: 'foliage', label: 'Foliage' },
+];
+
+/** A rectangle or ellipse filling the box with top-left (x, y), grid-snapped (meters). */
+export interface ShapeObject {
+  id: string;
+  type: 'shape';
+  kind: 'rect' | 'ellipse';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  surface: Surface;
+  locked: boolean;
+}
+
+export type PlanObject = LineObject | ShapeObject;
+
+/** Palette entries; sizes are in feet and rounded to the grid when placed. */
+export interface Preset {
+  id: string;
+  label: string;
+  kind: ShapeObject['kind'];
+  surface: Surface;
+  w: number;
+  h: number;
+  named: boolean;
+}
+
+export const PRESETS: Preset[] = [
+  { id: 'rect', label: 'Rectangle', kind: 'rect', surface: 'plain', w: 6, h: 4, named: false },
+  { id: 'circle', label: 'Circle', kind: 'ellipse', surface: 'plain', w: 6, h: 6, named: false },
+  { id: 'bed', label: 'Bed', kind: 'rect', surface: 'mulch', w: 8, h: 4, named: true },
+  { id: 'lawn', label: 'Lawn', kind: 'rect', surface: 'turf', w: 20, h: 15, named: true },
+  { id: 'patio', label: 'Patio', kind: 'rect', surface: 'paving', w: 12, h: 10, named: true },
+  { id: 'deck', label: 'Deck', kind: 'rect', surface: 'wood', w: 12, h: 10, named: true },
+  { id: 'path', label: 'Path', kind: 'rect', surface: 'gravel', w: 10, h: 3, named: true },
+  { id: 'tree', label: 'Tree', kind: 'ellipse', surface: 'foliage', w: 15, h: 15, named: true },
+  { id: 'shrub', label: 'Shrub', kind: 'ellipse', surface: 'foliage', w: 4, h: 4, named: true },
+  { id: 'pond', label: 'Pond', kind: 'ellipse', surface: 'water', w: 8, h: 6, named: true },
+];
+
+/** Optional photo under the grid for tracing. The image itself lives in IndexedDB. */
+export interface Background {
+  /** Top-left corner and width in meters; height follows `aspect` (height / width). */
+  x: number;
+  y: number;
+  width: number;
+  aspect: number;
+  opacity: number;
+}
 
 export interface Plan {
   settings: PlanSettings;
   objects: PlanObject[];
+  background: Background | null;
 }
 
 /** Pan/zoom. screen = world * zoom + (x, y). zoom is pixels per meter. */
@@ -57,6 +119,7 @@ export const gridMeters = (s: PlanSettings): number => s.gridSize * UNITS[s.unit
 export const defaultPlan = (): Plan => ({
   settings: { unit: 'ft', gridSize: 1 },
   objects: [],
+  background: null,
 });
 
 /** 100% zoom: 24px per foot. Everything else is relative to this. */

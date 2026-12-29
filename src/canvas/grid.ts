@@ -16,10 +16,13 @@ export function drawGrid(
   view: View,
   baseMeters: number,
   colors: GridColors,
+  underlay?: () => void,
 ): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = colors.bg;
   ctx.fillRect(0, 0, w * dpr, h * dpr);
+  underlay?.();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 
   const { step, majorEvery, minorAlpha } = gridLevel(baseMeters, view.zoom);
   const stepPx = step * view.zoom;

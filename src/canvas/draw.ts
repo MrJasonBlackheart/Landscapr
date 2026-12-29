@@ -1,24 +1,39 @@
-import { closedShapes, dist, formatArea, formatLength } from '../model/geometry';
-import type { LineObject, Pt, Unit, View } from '../model/plan';
+import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, placeShape } from '../model/geometry';
+import { PRESETS, gridMeters, type Background, type LineObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
 import type { EditorState } from '../store/store';
-import { worldToScreen } from './viewport';
+import { gridLevel, worldToScreen } from './viewport';
 
 export interface ObjectColors {
   object: string;
   selection: string;
   halo: string;
   font: string;
+  shapeStroke: string;
+  surfaces: Record<Surface, string>;
 }
 
 const DASH = [8, 6];
+
+export function drawBackground(
+  ctx: CanvasRenderingContext2D,
+  dpr: number,
+  view: View,
+  bg: Background,
+  img: CanvasImageSource,
+): void {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const p = worldToScreen(view, bg.x, bg.y);
+  ctx.globalAlpha = bg.opacity;
+  ctx.drawImage(img, p.x, p.y, bg.width * view.zoom, bg.width * bg.aspect * view.zoom);
+  ctx.globalAlpha = 1;
+}
 
 /** Draws plan objects and editor overlays in CSS pixels. */
 export function drawObjects(
   ctx: CanvasRenderingContext2D,
   dpr: number,
   view: View,
-  lines: LineObject[],
-  unit: Unit,
+  plan: Plan,
   editor: EditorState,
   c: ObjectColors,
 ): void {
@@ -28,7 +43,14 @@ export function drawObjects(
   ctx.font = `500 12px ${c.font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  const unit = plan.settings.unit;
   const sp = (p: Pt) => worldToScreen(view, p.x, p.y);
+  const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
+  const lines = plan.objects.filter((o): o is LineObject => o.type === 'line');
+  const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
+  const single = picked.length === 1 ? picked[0] : undefined;
+
+  for (const s of shapes) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id));
 
   for (const l of lines) {
     const selected = editor.selectedIds.includes(l.id);
@@ -57,24 +79,19 @@ export function drawObjects(
     }
   }
 
-  const picked = lines.filter((l) => editor.selectedIds.includes(l.id));
-  for (const sel of picked) {
-    if (picked.length === 1) {
-      for (const p of [sp(sel.a), sp(sel.b)]) {
-        ctx.fillStyle = '#fff';
-        ctx.strokeStyle = sel.locked ? c.object : c.selection;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.rect(p.x - 4, p.y - 4, 8, 8);
-        ctx.fill();
-        ctx.stroke();
-      }
+  for (const s of shapes) shapeLabel(ctx, view, s, unit, c, s.id === single?.id);
+
+  for (const o of picked) {
+    if (o.type === 'line' && picked.length === 1) {
+      for (const p of [sp(o.a), sp(o.b)]) square(ctx, p, o.locked ? c.object : c.selection);
     }
-    if (sel.locked) {
-      const a = sp(sel.a);
-      const b = sp(sel.b);
-      padlock(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2 + 14, c.object);
+    if (o.locked) {
+      const [cx, cy] = o.type === 'line' ? mid(sp(o.a), sp(o.b)) : center(view, o);
+      padlock(ctx, cx, cy + (o.type === 'line' ? 14 : -14), c.object);
     }
+  }
+  if (single?.type === 'shape' && !single.locked) {
+    for (const h of HANDLES) square(ctx, sp(handlePos(single, h)), c.selection);
   }
 
   if (editor.marquee) {
@@ -85,6 +102,33 @@ export function drawObjects(
     ctx.lineWidth = 1;
     ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
     ctx.strokeRect(a.x + 0.5, a.y + 0.5, b.x - a.x, b.y - a.y);
+  }
+
+  if (editor.tool === 'place' && editor.hover) {
+    const preset = PRESETS.find((p) => p.id === editor.placing);
+    if (preset) {
+      const step = gridLevel(gridMeters(plan.settings), view.zoom).step;
+      ctx.globalAlpha = 0.5;
+      drawShape(ctx, view, placeShape(preset, editor.hover, step, ''), c, true);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  if (editor.tool === 'calibrate' && editor.calibration.length) {
+    const pts = [...editor.calibration, ...(editor.calibration.length === 1 && editor.hover ? [editor.hover] : [])].map(sp);
+    ctx.strokeStyle = c.selection;
+    ctx.lineWidth = 2;
+    ctx.setLineDash(DASH);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = c.selection;
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   if (editor.tool === 'line' && editor.hover) {
@@ -106,6 +150,60 @@ export function drawObjects(
     ctx.arc(h.x, h.y, 4, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c: ObjectColors, selected: boolean) {
+  const p = worldToScreen(view, s.x, s.y);
+  const w = s.w * view.zoom;
+  const h = s.h * view.zoom;
+  ctx.beginPath();
+  if (s.kind === 'rect') ctx.rect(p.x, p.y, w, h);
+  else ctx.ellipse(p.x + w / 2, p.y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * 0.8;
+  ctx.fillStyle = c.surfaces[s.surface];
+  ctx.fill();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = selected ? c.selection : c.shapeStroke;
+  ctx.lineWidth = selected ? 2.5 : 1.5;
+  ctx.stroke();
+}
+
+function shapeLabel(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, unit: Plan['settings']['unit'], c: ObjectColors, showSize: boolean) {
+  const [cx, cy] = center(view, s);
+  const room = Math.min(s.w, s.h) * view.zoom;
+  const maxW = s.w * view.zoom - 12;
+  ctx.font = `600 13px ${c.font}`;
+  if (s.label && room > 22) label(ctx, fit(ctx, s.label, maxW), cx, cy, c, c.object);
+  if (showSize) {
+    ctx.font = `500 12px ${c.font}`;
+    const text = `${formatLength(s.w, unit).replace(` ${unit}`, '')} × ${formatLength(s.h, unit)}`;
+    if (room > 44 && ctx.measureText(text).width < maxW) label(ctx, text, cx, cy + 16, c, c.selection);
+  }
+  ctx.font = `500 12px ${c.font}`;
+}
+
+function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+  if (ctx.measureText(text).width <= max) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > max) t = t.slice(0, -1);
+  return `${t}…`;
+}
+
+const center = (view: View, s: ShapeObject): [number, number] => {
+  const p = worldToScreen(view, s.x + s.w / 2, s.y + s.h / 2);
+  return [p.x, p.y];
+};
+const mid = (a: Pt, b: Pt): [number, number] => [(a.x + b.x) / 2, (a.y + b.y) / 2];
+
+function square(ctx: CanvasRenderingContext2D, p: Pt, stroke: string) {
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.rect(p.x - 4, p.y - 4, 8, 8);
+  ctx.fill();
+  ctx.stroke();
 }
 
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, c: ObjectColors, color: string) {

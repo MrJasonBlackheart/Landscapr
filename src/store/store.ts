@@ -1,10 +1,14 @@
 import { defaultPlan, defaultView, type Plan, type Pt, type View } from '../model/plan';
 
-export type Tool = 'select' | 'line';
+export type Tool = 'select' | 'line' | 'place' | 'calibrate' | 'bgmove';
 
 /** Transient editor state (not saved). */
 export interface EditorState {
   tool: Tool;
+  /** Preset id being placed (tool === 'place'). */
+  placing: string | null;
+  /** Calibrate tool: clicked points on the photo (world meters, not snapped). */
+  calibration: Pt[];
   selectedIds: string[];
   /** Select tool: bounding-box drag in world meters. */
   marquee: { a: Pt; b: Pt } | null;
@@ -31,7 +35,7 @@ export class Store {
   plan: Plan;
   view: View;
   freshView: boolean;
-  editor: EditorState = { tool: 'select', selectedIds: [], marquee: null, draft: null, hover: null };
+  editor: EditorState = { tool: 'select', placing: null, calibration: [], selectedIds: [], marquee: null, draft: null, hover: null };
   private listeners = new Set<Listener>();
   private saveTimer: number | undefined;
 

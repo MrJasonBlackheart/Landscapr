@@ -23,6 +23,56 @@ export function Field(label: string, control: HTMLElement): HTMLElement {
   return el;
 }
 
+export interface TextInputHandle {
+  el: HTMLInputElement;
+  set(value: string): void;
+}
+
+export function TextInput(value: string, onChange: (v: string) => void, placeholder = ''): TextInputHandle {
+  const el = document.createElement('input');
+  el.type = 'text';
+  el.className = 'ui-input';
+  el.placeholder = placeholder;
+  el.value = value;
+  el.addEventListener('input', () => onChange(el.value));
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') el.blur();
+  });
+  return {
+    el,
+    set(v) {
+      if (document.activeElement !== el) el.value = v;
+    },
+  };
+}
+
+export interface SelectHandle {
+  el: HTMLSelectElement;
+  set(value: string): void;
+}
+
+export function Select<T extends string>(options: { value: T; label: string }[], value: T, onChange: (v: T) => void): SelectHandle {
+  const el = document.createElement('select');
+  el.className = 'ui-input';
+  for (const o of options) el.add(new Option(o.label, o.value));
+  el.value = value;
+  el.addEventListener('change', () => {
+    onChange(el.value as T);
+    el.blur();
+  });
+  return { el, set: (v) => (el.value = v) };
+}
+
+/** Palette tile: a color swatch and a name; `aria-pressed` marks the active one. */
+export function PaletteButton(label: string, color: string, round: boolean, onClick: () => void) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ui-tile';
+  b.innerHTML = `<i style="background:${color};border-radius:${round ? '50%' : '3px'}"></i><span>${label}</span>`;
+  b.addEventListener('click', onClick);
+  return { el: b, set: (on: boolean) => b.setAttribute('aria-pressed', String(on)) };
+}
+
 export interface NumberInputHandle {
   el: HTMLInputElement;
   set(value: number): void;
@@ -133,13 +183,15 @@ export interface SliderHandle {
 }
 
 /** Horizontal range slider (-1..1) with a value label and a center tick; double-click resets to 0. */
-export function Slider(onInput: (v: number) => void, ariaLabel: string): SliderHandle {
+export function Slider(onInput: (v: number) => void, ariaLabel: string, opts: { min?: number; max?: number; tick?: boolean } = {}): SliderHandle {
   const el = document.createElement('div');
   el.className = 'ui-slider';
   const input = document.createElement('input');
   input.type = 'range';
-  input.min = '-1000';
-  input.max = '1000';
+  const min = opts.min ?? -1;
+  const max = opts.max ?? 1;
+  input.min = String(min * 1000);
+  input.max = String(max * 1000);
   input.step = '1';
   input.value = '0';
   input.setAttribute('aria-label', ariaLabel);
@@ -150,12 +202,18 @@ export function Slider(onInput: (v: number) => void, ariaLabel: string): SliderH
   const track = document.createElement('div');
   track.className = 'ui-slider__track';
   track.append(tick, input);
+  if (opts.tick === false) {
+    tick.remove();
+    el.classList.add('ui-slider--inline');
+  }
   el.append(track, value);
   input.addEventListener('input', () => onInput(input.valueAsNumber / 1000));
   // Double-click the track or label to return to the center (100%).
-  const reset = () => onInput(0);
-  input.addEventListener('dblclick', reset);
-  value.addEventListener('dblclick', reset);
+  if (opts.tick !== false) {
+    const reset = () => onInput(0);
+    input.addEventListener('dblclick', reset);
+    value.addEventListener('dblclick', reset);
+  }
   return {
     el,
     set(v, label) {

@@ -14,6 +14,17 @@
   --color-grid-major: #c5ccc3;
   --color-object: #1d2a22;
   --color-selection: #2f7d4f;
+  --color-shape-stroke: #1d2a2266;
+  /* surfaces (fill colors for shapes) */
+  --surface-plain: #dfe3dc;
+  --surface-mulch: #b9895f;
+  --surface-soil: #8c6a4f;
+  --surface-gravel: #c4c0b6;
+  --surface-paving: #b7b9bd;
+  --surface-wood: #c99a6b;
+  --surface-turf: #8fc27a;
+  --surface-water: #8ec5e6;
+  --surface-foliage: #5fa86a;
   --color-danger: #b3382c;
   --color-danger-border: #e8c4bf;
   --color-danger-bg: #fbeeec;

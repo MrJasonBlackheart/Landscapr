@@ -1,4 +1,4 @@
-import { UNITS, type LineObject, type Pt, type Unit } from './plan';
+import { UNITS, type Background, type LineObject, type PlanObject, type Preset, type Pt, type ShapeObject, type Unit } from './plan';
 
 export const snap = (v: number, step: number): number => Math.round(v / step) * step;
 export const snapPt = (p: Pt, step: number): Pt => ({ x: snap(p.x, step), y: snap(p.y, step) });
@@ -93,4 +93,75 @@ export function moveVertex(lines: LineObject[], from: Pt, to: Pt): LineObject[] 
       ? { ...l, a: samePt(l.a, from) ? to : l.a, b: samePt(l.b, from) ? to : l.b }
       : l,
   );
+}
+
+export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+export function handlePos(s: ShapeObject, h: Handle): Pt {
+  const x = h.includes('w') ? s.x : h.includes('e') ? s.x + s.w : s.x + s.w / 2;
+  const y = h.includes('n') ? s.y : h.includes('s') ? s.y + s.h : s.y + s.h / 2;
+  return { x, y };
+}
+
+export function pointInShape(p: Pt, s: ShapeObject): boolean {
+  if (s.kind === 'rect') return p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h;
+  const rx = s.w / 2;
+  const ry = s.h / 2;
+  return ((p.x - s.x - rx) / rx) ** 2 + ((p.y - s.y - ry) / ry) ** 2 <= 1;
+}
+
+export function shapeTouchesRect(s: ShapeObject, p: Pt, q: Pt): boolean {
+  return (
+    s.x <= Math.max(p.x, q.x) &&
+    s.x + s.w >= Math.min(p.x, q.x) &&
+    s.y <= Math.max(p.y, q.y) &&
+    s.y + s.h >= Math.min(p.y, q.y)
+  );
+}
+
+/** Drag `handle` to the (snapped) point `to`; the opposite edges stay put and the box keeps at least one `step`. */
+export function resizeShape(s: ShapeObject, handle: Handle, to: Pt, step: number): ShapeObject {
+  let x0 = s.x;
+  let y0 = s.y;
+  let x1 = s.x + s.w;
+  let y1 = s.y + s.h;
+  if (handle.includes('w')) x0 = Math.min(to.x, x1 - step);
+  if (handle.includes('e')) x1 = Math.max(to.x, x0 + step);
+  if (handle.includes('n')) y0 = Math.min(to.y, y1 - step);
+  if (handle.includes('s')) y1 = Math.max(to.y, y0 + step);
+  return { ...s, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+export function translate(o: PlanObject, dx: number, dy: number): PlanObject {
+  return o.type === 'line'
+    ? { ...o, a: { x: o.a.x + dx, y: o.a.y + dy }, b: { x: o.b.x + dx, y: o.b.y + dy } }
+    : { ...o, x: o.x + dx, y: o.y + dy };
+}
+
+/** Preset size rounded to the grid, never smaller than one square. */
+export const fitToGrid = (meters: number, step: number): number => Math.max(step, snap(meters, step));
+
+/** Rescale the photo so the distance p0..p1 (on screen/world) equals `real` meters, keeping p0 fixed. */
+export function calibrateBackground(bg: Background, p0: Pt, p1: Pt, real: number): Background {
+  const k = real / dist(p0, p1);
+  return { ...bg, width: bg.width * k, x: p0.x + (bg.x - p0.x) * k, y: p0.y + (bg.y - p0.y) * k };
+}
+
+/** A new shape for `preset`, centered on `at`, with its box snapped to the grid. */
+export function placeShape(preset: Preset, at: Pt, step: number, id: string): ShapeObject {
+  const w = fitToGrid(preset.w * UNITS.ft.meters, step);
+  const h = fitToGrid(preset.h * UNITS.ft.meters, step);
+  return {
+    id,
+    type: 'shape',
+    kind: preset.kind,
+    x: snap(at.x - w / 2, step),
+    y: snap(at.y - h / 2, step),
+    w,
+    h,
+    label: preset.named ? preset.label : '',
+    surface: preset.surface,
+    locked: false,
+  };
 }

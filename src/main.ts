@@ -1,15 +1,16 @@
 import './styles/tokens.css';
 import './styles/app.css';
-import { DEFAULT_ZOOM, UNITS, gridMeters, type Unit } from './model/plan';
+import { DEFAULT_ZOOM, PRESETS, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
+import { calibrateBackground, dist } from './model/geometry';
 import { Store } from './store/store';
 import { drawGrid, type GridColors } from './canvas/grid';
 import { attachInput } from './canvas/input';
 import { attachTools } from './canvas/tools';
-import { drawObjects } from './canvas/draw';
+import { drawBackground, drawObjects } from './canvas/draw';
 import { sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
-import { Button, Field, NumberInput, Panel, Segmented, Slider, Toggle } from './ui/components';
+import { clearImage, loadImage, saveImage } from './store/image';
+import { Button, Field, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
 import type { Tool } from './store/store';
-import type { LineObject } from './model/plan';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -29,7 +30,16 @@ const objectColors = {
   selection: token('--color-selection'),
   halo: token('--color-bg'),
   font: token('--font-sans'),
+  shapeStroke: token('--color-shape-stroke'),
+  surfaces: Object.fromEntries(SURFACES.map((s) => [s.value, token(`--surface-${s.value}`)])) as Record<Surface, string>,
 };
+
+let bgImage: ImageBitmap | null = null;
+async function setBgImage(blob: Blob | undefined) {
+  bgImage?.close();
+  bgImage = blob ? await createImageBitmap(blob).catch(() => null) : null;
+  schedule();
+}
 
 let dpr = 1;
 let w = 0;
@@ -53,8 +63,10 @@ function schedule() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    drawGrid(ctx, w, h, dpr, store.view, gridMeters(store.plan.settings), colors);
-    drawObjects(ctx, dpr, store.view, store.plan.objects, store.plan.settings.unit, store.editor, objectColors);
+    const bg = store.plan.background;
+    const underlay = bg && bgImage ? () => drawBackground(ctx, dpr, store.view, bg, bgImage!) : undefined;
+    drawGrid(ctx, w, h, dpr, store.view, gridMeters(store.plan.settings), colors, underlay);
+    drawObjects(ctx, dpr, store.view, store.plan, store.editor, objectColors);
   });
 }
 store.subscribe(schedule);
@@ -65,6 +77,7 @@ const tools = attachTools(canvas, store, isPanning);
 const s = store.plan.settings;
 const update = (patch: Partial<typeof s>) =>
   store.setPlan({ ...store.plan, settings: { ...store.plan.settings, ...patch } });
+const unitM = () => UNITS[store.plan.settings.unit].meters;
 
 const size = NumberInput(s.gridSize, (v) => update({ gridSize: v }), { min: 0 });
 const unit = Segmented(
@@ -72,41 +85,140 @@ const unit = Segmented(
   s.unit,
   (u) => update({ unit: u }),
 );
-const tool = Segmented<Tool>(
+
+const hint = document.createElement('p');
+hint.className = 'ui-hint';
+const hints: Record<Tool, string> = {
+  select: 'Click to select, drag a box to select several. Shift adds. Drag handles or line ends to reshape. Double-click a shape to label it.',
+  line: 'Click to place points. Click the last point or press Esc to finish. Click the first point to close a shape.',
+  place: 'Click the canvas to place the shape. Esc cancels.',
+  calibrate: 'Click two points on the photo that are a known distance apart.',
+  bgmove: 'Drag to move the photo.',
+};
+
+const toolSeg = Segmented<'select' | 'line'>(
   [
     { value: 'select', label: 'Select' },
     { value: 'line', label: 'Line' },
   ],
-  store.editor.tool,
+  'select',
   (t) => tools.setTool(t),
 );
-const hint = document.createElement('p');
-hint.className = 'ui-hint';
-const hints: Record<Tool, string> = {
-  select: 'Click a line or drag a box to select. Shift adds to the selection. Drag the ends of a single line to reshape.',
-  line: 'Click to place points. Click the last point or press Esc to finish. Click the first point to close a shape.',
-};
 
+// Palette
+const palette = document.createElement('div');
+palette.className = 'ui-palette';
+const tiles = PRESETS.map((p) => {
+  const t = PaletteButton(p.label, objectColors.surfaces[p.surface], p.kind === 'ellipse', () => tools.setTool('place', p.id));
+  palette.append(t.el);
+  return { id: p.id, t };
+});
+
+// Selection panel
+const edit = (fn: (o: PlanObject) => PlanObject) => {
+  const ids = store.editor.selectedIds;
+  store.setPlan({ ...store.plan, objects: store.plan.objects.map((o) => (ids.includes(o.id) && !o.locked ? fn(o) : o)) });
+};
 const style = Segmented(
   [
     { value: 'solid', label: 'Solid' },
     { value: 'dashed', label: 'Dashed' },
   ],
   'solid',
-  (v) => updateSelected((o) => (o.locked ? o : { ...o, dashed: v === 'dashed' })),
+  (v) => edit((o) => (o.type === 'line' ? { ...o, dashed: v === 'dashed' } : o)),
 );
 const styleField = Field('Style', style.el);
-const lock = Toggle('Locked', false, (v) => updateSelected((o) => ({ ...o, locked: v })));
+const label = TextInput('', (v) => edit((o) => (o.type === 'shape' ? { ...o, label: v } : o)), 'Name');
+const labelField = Field('Label', label.el);
+const surface = Select(SURFACES, 'plain', (v) => edit((o) => (o.type === 'shape' ? { ...o, surface: v } : o)));
+const surfaceField = Field('Surface', surface.el);
+const setDim = (key: 'w' | 'h') => (v: number) =>
+  edit((o) => {
+    if (o.type !== 'shape') return o;
+    const step = gridMeters(store.plan.settings);
+    return { ...o, [key]: Math.max(step, Math.round((v * unitM()) / step) * step) };
+  });
+const width = NumberInput(1, setDim('w'), { min: 0 });
+const height = NumberInput(1, setDim('h'), { min: 0 });
+const dims = document.createElement('div');
+dims.className = 'ui-row';
+dims.append(Field('Width', width.el), Field('Height', height.el));
+const lock = Toggle('Locked', false, (v) =>
+  store.setPlan({
+    ...store.plan,
+    objects: store.plan.objects.map((o) => (store.editor.selectedIds.includes(o.id) ? { ...o, locked: v } : o)),
+  }),
+);
 const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
-const linePanel = Panel('Line', styleField, lock.el, del);
-const panelTitle = linePanel.querySelector('.ui-panel__title')!;
+const selPanel = Panel('Selection', labelField, surfaceField, dims, styleField, lock.el, del);
+const selTitle = selPanel.querySelector('.ui-panel__title')!;
+addEventListener('landscapr:edit-label', () => label.el.focus());
 
-function updateSelected(fn: (o: LineObject) => LineObject) {
-  const ids = store.editor.selectedIds;
-  store.setPlan({ ...store.plan, objects: store.plan.objects.map((o) => (ids.includes(o.id) ? fn(o) : o)) });
-}
+// Background (tracing photo)
+const file = document.createElement('input');
+file.type = 'file';
+file.accept = 'image/*';
+file.hidden = true;
+file.addEventListener('change', async () => {
+  const f = file.files?.[0];
+  file.value = '';
+  if (!f) return;
+  const bmp = await createImageBitmap(f).catch(() => null);
+  if (!bmp) return;
+  const width = (w * 0.8) / store.view.zoom;
+  const cx = (w / 2 - store.view.x) / store.view.zoom;
+  const cy = (h / 2 - store.view.y) / store.view.zoom;
+  const aspect = bmp.height / bmp.width;
+  bgImage?.close();
+  bgImage = bmp;
+  await saveImage(f);
+  store.setPlan({ ...store.plan, background: { x: cx - width / 2, y: cy - (width * aspect) / 2, width, aspect, opacity: 0.5 } });
+});
+const opacity = Slider(
+  (v) => store.plan.background && store.setPlan({ ...store.plan, background: { ...store.plan.background, opacity: v } }),
+  'Photo opacity',
+  { min: 0.1, max: 1, tick: false },
+);
+const dist0 = NumberInput(10, () => undefined, { min: 0 });
+const apply = Button('Apply', () => {
+  const bg = store.plan.background;
+  const [p0, p1] = store.editor.calibration;
+  const real = Number(dist0.el.value) * unitM();
+  if (!bg || !p0 || !p1 || !(real > 0)) return;
+  store.setPlan({ ...store.plan, background: calibrateBackground(bg, p0, p1, real) });
+  tools.setTool('select');
+});
+const calField = Field('Real distance between the two points', dist0.el);
+const calBox = document.createElement('div');
+calBox.className = 'ui-stack';
+calBox.append(calField, apply);
+const addBtn = Button('Add photo', () => file.click());
+const scaleBtn = Button('Set scale', () => tools.setTool('calibrate'));
+const moveBtn = Button('Move', () => tools.setTool('bgmove'));
+const removeBtn = Button(
+  'Remove',
+  () => {
+    store.setPlan({ ...store.plan, background: null });
+    clearImage();
+    bgImage?.close();
+    bgImage = null;
+    tools.setTool('select');
+  },
+  { variant: 'danger' },
+);
+const bgActions = document.createElement('div');
+bgActions.className = 'ui-row';
+bgActions.append(scaleBtn, moveBtn);
+const opacityField = Field('Opacity', opacity.el);
+const bgPanel = Panel('Photo', addBtn, bgActions, opacityField, calBox, removeBtn, file);
 
-ui.append(Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el)), Panel('Tool', tool.el, hint), linePanel);
+ui.append(
+  Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el)),
+  Panel('Tool', toolSeg.el, hint),
+  Panel('Shapes', palette),
+  selPanel,
+  bgPanel,
+);
 
 const slider = Slider((t) => {
   const { view } = store;
@@ -118,22 +230,48 @@ function syncUi() {
   const { view, editor, plan } = store;
   const pct = (view.zoom / DEFAULT_ZOOM) * 100;
   slider.set(zoomToSlider(view.zoom, DEFAULT_ZOOM), `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`);
-  tool.set(editor.tool);
+  toolSeg.set(editor.tool === 'line' ? 'line' : 'select');
   hint.textContent = hints[editor.tool];
+  for (const { id, t } of tiles) t.set(editor.tool === 'place' && editor.placing === id);
+
   const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
-  linePanel.hidden = !picked.length;
+  selPanel.hidden = !picked.length;
   if (picked.length) {
     const editable = picked.filter((o) => !o.locked);
     const allLocked = !editable.length;
-    panelTitle.textContent = picked.length === 1 ? 'Line' : `${picked.length} lines`;
-    const dashed = new Set(editable.map((o) => o.dashed));
+    const lines = picked.filter((o) => o.type === 'line');
+    const one = picked.length === 1 && picked[0].type === 'shape' ? (picked[0] as ShapeObject) : null;
+    selTitle.textContent = one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
+    labelField.hidden = surfaceField.hidden = dims.hidden = !one;
+    styleField.hidden = !lines.length;
+    if (one) {
+      label.set(one.label);
+      surface.set(one.surface);
+      width.set(Math.round((one.w / unitM()) * 100) / 100);
+      height.set(Math.round((one.h / unitM()) * 100) / 100);
+    }
+    const dashed = new Set(lines.filter((o) => !o.locked).map((o) => o.type === 'line' && o.dashed));
     style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
     lock.set(allLocked);
-    styleField.inert = allLocked;
+    for (const f of [labelField, surfaceField, dims, styleField]) f.inert = allLocked;
     del.disabled = allLocked;
-    del.textContent = editable.length > 1 ? `Delete ${editable.length} lines` : 'Delete';
+    del.textContent = editable.length > 1 ? `Delete ${editable.length} items` : 'Delete';
   }
+
+  const bg = plan.background;
+  for (const el of [bgActions, opacityField, removeBtn]) el.hidden = !bg;
+  addBtn.textContent = bg ? 'Replace photo' : 'Add photo';
+  if (bg) opacity.set(bg.opacity, `${Math.round(bg.opacity * 100)}%`);
+  const cal = editor.tool === 'calibrate' && editor.calibration.length === 2;
+  calBox.hidden = !cal;
+  if (cal) {
+    const [a, b] = editor.calibration;
+    calField.querySelector('label, span')!.textContent = `Real distance (drawn ${(dist(a, b) / unitM()).toFixed(1)} ${plan.settings.unit})`;
+  }
+  scaleBtn.classList.toggle('is-active', editor.tool === 'calibrate');
+  moveBtn.classList.toggle('is-active', editor.tool === 'bgmove');
 }
 store.subscribe(syncUi);
 syncUi();
 resize();
+loadImage().then((b) => store.plan.background && setBgImage(b));

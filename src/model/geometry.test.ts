@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { closedShapes, formatArea, formatLength, moveVertex, segmentTouchesRect, snap } from './geometry';
-import type { LineObject } from './plan';
+import { closedShapes, calibrateBackground, formatArea, formatLength, moveVertex, pointInShape, resizeShape, segmentTouchesRect, snap } from './geometry';
+import type { LineObject, ShapeObject } from './plan';
 
 const line = (id: string, a: [number, number], b: [number, number], chain = 'c', locked = false): LineObject => ({
   id,
@@ -26,6 +26,24 @@ describe('geometry', () => {
     expect(segmentTouchesRect({ x: 2, y: 2 }, { x: 3, y: 3 }, o, q)).toBe(true);
     expect(segmentTouchesRect({ x: -5, y: 5 }, { x: 15, y: 5 }, q, o)).toBe(true);
     expect(segmentTouchesRect({ x: -5, y: -5 }, { x: -1, y: 20 }, o, q)).toBe(false);
+  });
+
+  it('resizes from a handle without flipping or going below one grid step', () => {
+    const s: ShapeObject = { id: 's', type: 'shape', kind: 'rect', x: 0, y: 0, w: 4, h: 2, label: '', surface: 'plain', locked: false };
+    expect(resizeShape(s, 'se', { x: 6, y: 5 }, 1)).toMatchObject({ x: 0, y: 0, w: 6, h: 5 });
+    expect(resizeShape(s, 'w', { x: 9, y: 0 }, 1)).toMatchObject({ x: 3, w: 1 });
+  });
+
+  it('hit-tests ellipses by their curve, not their box', () => {
+    const s: ShapeObject = { id: 's', type: 'shape', kind: 'ellipse', x: 0, y: 0, w: 10, h: 10, label: '', surface: 'plain', locked: false };
+    expect(pointInShape({ x: 5, y: 5 }, s)).toBe(true);
+    expect(pointInShape({ x: 0.5, y: 0.5 }, s)).toBe(false);
+  });
+
+  it('calibrates the photo scale about the first point', () => {
+    const bg = { x: 10, y: 10, width: 20, aspect: 0.5, opacity: 1 };
+    const r = calibrateBackground(bg, { x: 10, y: 10 }, { x: 14, y: 10 }, 8);
+    expect(r).toMatchObject({ x: 10, y: 10, width: 40 });
   });
 
   it('formats lengths and areas in the chosen unit', () => {

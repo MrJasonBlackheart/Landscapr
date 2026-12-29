@@ -12,6 +12,9 @@ Live: https://mrjasonblackheart.github.io/Landscapr/ (redeploys on every push to
 - Zoom: trackpad pinch (zooms at the cursor) or the bottom slider (log scale, middle = 100%). Two-finger scroll pans.
 - Grid panel: unit and real-world size of one square.
 - Tools (`V` select, `L` line): lines snap to the grid and show lengths. Click points to chain segments; click the last point or press Esc to finish; clicking the first point closes a shape and shows its area. Select a line to switch solid/dashed, lock it, or delete it (Delete key). Drag a selected line's end to reshape (shared corners move together). Locked lines can't be edited, reshaped or deleted.
+- Drag a box (or Shift-click) to select several lines/shapes and edit, move or delete them together.
+- Shapes panel: pick a preset (rectangle, circle, bed, lawn, patio, deck, path, tree, shrub, pond), click the canvas to place it. Select it to rename (double-click also works), change surface, type exact width/height, drag handles to resize, drag to move. Everything snaps to the grid.
+- Photo panel: add an aerial/site photo to trace over, set opacity, move it, and **Set scale** (click two points, enter the real distance). Photo is stored in IndexedDB.
 
 ## Architecture
 Vite + TypeScript, Canvas 2D (no framework).
@@ -22,4 +25,4 @@ Vite + TypeScript, Canvas 2D (no framework).
 
 ## Design system
 - Tokens: `src/styles/tokens.css` (CSS variables for color, spacing, type, radius, shadow, motion). Change the look there only; canvas colors are read from these tokens.
-- Components: `src/ui/components.ts` + `components.css`: `Panel`, `Field`, `NumberInput`, `Segmented`, `Slider`, `Button`, `Toggle`. Add new ones there using tokens only.
+- Components: `src/ui/components.ts` + `components.css`: `Panel`, `Field`, `NumberInput`, `Segmented`, `Slider`, `Button`, `Toggle`, `Select`, `TextInput`, `PaletteButton`. Surface fill colors are `--surface-*` tokens. Add new ones there using tokens only.
