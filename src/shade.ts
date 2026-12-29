@@ -1,0 +1,151 @@
+import { pointInShape } from './model/geometry';
+import { heightOf, type LineObject, type PlanObject, type ShapeObject } from './model/plan';
+import { sunAt, type SunSettings } from './sun';
+
+/** Things shorter than this (beds, paving, lawn) don't cast shade that matters. */
+const MIN_HEIGHT = 0.5;
+const MAX_CELLS = 160;
+const MAX_REACH = 120;
+
+export interface ShadeMap {
+  x0: number;
+  y0: number;
+  cell: number;
+  nx: number;
+  ny: number;
+  /** Hours of direct sun per cell, row-major. */
+  hours: Float32Array;
+}
+
+/** A sun position in plan space: `azimuth` is degrees clockwise from the top of the plan. */
+export interface SunSample {
+  azimuth: number;
+  altitude: number;
+}
+
+/** Samples through the day (every `stepMin`), rotated so azimuth 0 is the top of the plan. */
+export function sunSamples(cfg: SunSettings, north: number, stepMin = 10): SunSample[] {
+  const out: SunSample[] = [];
+  for (let m = 0; m < 1440; m += stepMin) {
+    const p = sunAt(cfg, m);
+    if (p.altitude > 0.5) out.push({ azimuth: p.azimuth + north, altitude: p.altitude });
+  }
+  return out;
+}
+
+const casts = (o: PlanObject): boolean =>
+  o.type === 'shape' ? o.surface !== 'water' && heightOf(o) >= MIN_HEIGHT : (o.height ?? 0) >= MIN_HEIGHT;
+
+/** Direct-sun hours across the plan's area, with objects taller than ~0.5 m casting shadows. Null when the plan has nothing to measure. */
+export function computeShade(objects: PlanObject[], samples: SunSample[], stepMin = 10): ShadeMap | null {
+  if (!objects.length) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const o of objects) {
+    const pts = o.type === 'shape' ? [{ x: o.x, y: o.y }, { x: o.x + o.w, y: o.y + o.h }] : [o.a, o.b];
+    for (const p of pts) {
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+  }
+  const pad = 3;
+  minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+  const cell = Math.max(0.25, Math.max(maxX - minX, maxY - minY) / MAX_CELLS);
+  const nx = Math.ceil((maxX - minX) / cell);
+  const ny = Math.ceil((maxY - minY) / cell);
+  const hm = new Float32Array(nx * ny);
+  let tallest = 0;
+  const raise = (i: number, j: number, h: number) => {
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return;
+    const k = j * nx + i;
+    if (h > hm[k]) hm[k] = h;
+    if (h > tallest) tallest = h;
+  };
+  for (const o of objects) {
+    if (!casts(o)) continue;
+    if (o.type === 'shape') {
+      const s: ShapeObject = o;
+      const h = heightOf(s);
+      const i0 = Math.max(0, Math.floor((s.x - minX) / cell));
+      const i1 = Math.min(nx - 1, Math.ceil((s.x + s.w - minX) / cell));
+      const j0 = Math.max(0, Math.floor((s.y - minY) / cell));
+      const j1 = Math.min(ny - 1, Math.ceil((s.y + s.h - minY) / cell));
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          if (pointInShape({ x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell }, s)) raise(i, j, h);
+        }
+    } else {
+      const l: LineObject = o;
+      const len = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y);
+      const n = Math.max(1, Math.ceil(len / (cell / 2)));
+      for (let t = 0; t <= n; t++) {
+        const x = l.a.x + ((l.b.x - l.a.x) * t) / n;
+        const y = l.a.y + ((l.b.y - l.a.y) * t) / n;
+        raise(Math.floor((x - minX) / cell), Math.floor((y - minY) / cell), l.height!);
+      }
+    }
+  }
+
+  const hours = new Float32Array(nx * ny);
+  const per = stepMin / 60;
+  if (tallest === 0) {
+    hours.fill(samples.length * per);
+    return { x0: minX, y0: minY, cell, nx, ny, hours };
+  }
+  for (const s of samples) {
+    const a = (s.azimuth * Math.PI) / 180;
+    const dx = Math.sin(a);
+    const dy = -Math.cos(a);
+    const tan = Math.tan((s.altitude * Math.PI) / 180);
+    const reach = Math.min(MAX_REACH, tallest / tan);
+    const steps = Math.ceil(reach / cell);
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        const own = hm[k];
+        let lit = true;
+        for (let n = 1; n <= steps; n++) {
+          const d = n * cell;
+          const ci = Math.floor(i + 0.5 + (dx * d) / cell);
+          const cj = Math.floor(j + 0.5 + (dy * d) / cell);
+          if (ci < 0 || cj < 0 || ci >= nx || cj >= ny) break;
+          if (hm[cj * nx + ci] > own + d * tan) {
+            lit = false;
+            break;
+          }
+        }
+        if (lit) hours[k] += per;
+      }
+  }
+  return { x0: minX, y0: minY, cell, nx, ny, hours };
+}
+
+/** Gardening sun categories by hours of direct sun. */
+export const SUN_BANDS = [
+  { min: 6, label: 'Full sun 6h+', color: [255, 200, 60] },
+  { min: 4, label: 'Part sun 4–6h', color: [186, 214, 90] },
+  { min: 2, label: 'Part shade 2–4h', color: [92, 172, 150] },
+  { min: 0, label: 'Shade <2h', color: [70, 100, 160] },
+] as const;
+
+export const bandOf = (hours: number) => SUN_BANDS.find((b) => hours >= b.min)!;
+
+/** Renders the map to a small canvas (one pixel per cell) so panning only scales a bitmap. */
+export function shadeImage(m: ShadeMap): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = m.nx;
+  c.height = m.ny;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(m.nx, m.ny);
+  for (let k = 0; k < m.hours.length; k++) {
+    const [r, gg, b] = bandOf(m.hours[k]).color;
+    img.data.set([r, gg, b, 255], k * 4);
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+export function hoursAt(m: ShadeMap, x: number, y: number): number | null {
+  const i = Math.floor((x - m.x0) / m.cell);
+  const j = Math.floor((y - m.y0) / m.cell);
+  return i < 0 || j < 0 || i >= m.nx || j >= m.ny ? null : m.hours[j * m.nx + i];
+}

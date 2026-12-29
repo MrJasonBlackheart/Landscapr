@@ -46,7 +46,7 @@ const SKY_HORIZON = new Color('#dcecf7');
 export interface Walk {
   stop(): void;
   /** Moves the sun to `minutes` after local midnight on the configured day. */
-  setSun(cfg: SunSettings, minutes: number): void;
+  setSun(cfg: SunSettings, minutes: number, north: number): void;
 }
 
 const hash = (s: string) => {
@@ -373,8 +373,8 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   const WHITE = new Color('#fff1d6');
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   let pathKey = '';
-  const setSun = (cfg: SunSettings, minutes: number) => {
-    const key = `${cfg.lat},${cfg.lon},${cfg.date}`;
+  const setSun = (cfg: SunSettings, minutes: number, north: number) => {
+    const key = `${cfg.lat},${cfg.lon},${cfg.date},${north}`;
     if (key !== pathKey) {
       pathKey = key;
       for (const c of [...path.children]) {
@@ -384,7 +384,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
       const pts: Vector3[] = [];
       for (let m = 0; m <= 1440; m += 10) {
         const p = sunAt(cfg, m);
-        if (p.altitude > 0) pts.push(toDir(p.azimuth, p.altitude).multiplyScalar(SKY_R));
+        if (p.altitude > 0) pts.push(toDir(p.azimuth + north, p.altitude).multiplyScalar(SKY_R));
         else if (pts.length > 1) break;
       }
       if (pts.length > 1) path.add(new Line(new BufferGeometry().setFromPoints(pts), pathMat));
@@ -392,12 +392,12 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
         const p = sunAt(cfg, h * 60);
         if (p.altitude <= 0) continue;
         const t = new Mesh(tickGeo, tickMat);
-        t.position.copy(toDir(p.azimuth, p.altitude).multiplyScalar(SKY_R));
+        t.position.copy(toDir(p.azimuth + north, p.altitude).multiplyScalar(SKY_R));
         path.add(t);
       }
     }
     const p = sunAt(cfg, minutes);
-    toDir(p.azimuth, p.altitude, sunDir);
+    toDir(p.azimuth + north, p.altitude, sunDir);
     sunDisc.position.copy(sunDir).multiplyScalar(SKY_R);
     sunDisc.visible = p.altitude > -2;
     const day = clamp01((p.altitude + 6) / 30);
@@ -411,7 +411,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     sun.color.copy(WARM).lerp(WHITE, clamp01(p.altitude / 25));
     sun.castShadow = p.altitude > 0.5;
   };
-  setSun(defaultSun(), 12 * 60);
+  setSun(defaultSun(), 12 * 60, 0);
 
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
   const models = new Map(shapes.map((s) => [s.id, modelFor(s.label)] as const));

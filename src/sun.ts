@@ -52,3 +52,28 @@ export function clockLabel(minutes: number): string {
   const h = Math.floor(m / 60);
   return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
+
+export interface SunTimes {
+  /** Minutes after local midnight, or null when the sun doesn't cross the horizon that day. */
+  sunrise: number | null;
+  sunset: number | null;
+  /** Set when there's no sunrise/sunset: the sun stays up or never rises. */
+  polar: 'up' | 'down' | null;
+}
+
+/** Sunrise and sunset as the sun's center crossing -0.833° (standard, includes refraction and the sun's radius). */
+export function sunTimes(s: SunSettings): SunTimes {
+  const H = -0.833;
+  let sunrise: number | null = null;
+  let sunset: number | null = null;
+  let prev = sunAt(s, 0).altitude;
+  const start = prev;
+  for (let m = 1; m <= 1439; m++) {
+    const alt = sunAt(s, m).altitude;
+    if (prev < H && alt >= H && sunrise === null) sunrise = m;
+    if (prev >= H && alt < H && sunset === null) sunset = m;
+    prev = alt;
+  }
+  const polar = sunrise === null && sunset === null ? (start >= H ? 'up' : 'down') : null;
+  return { sunrise, sunset, polar };
+}

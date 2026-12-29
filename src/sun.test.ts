@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockLabel, sunPosition } from './sun';
+import { clockLabel, sunPosition, sunTimes } from './sun';
 
 describe('sunPosition', () => {
   it('is overhead at the equator on the equinox at noon', () => {
@@ -21,5 +21,20 @@ describe('clockLabel', () => {
   it('formats 12-hour time', () => {
     expect(clockLabel(0)).toBe('12:00 AM');
     expect(clockLabel(13 * 60 + 5)).toBe('1:05 PM');
+  });
+});
+
+describe('sunTimes', () => {
+  it('gives ~15h days at 40°N in June and ~9h in December', () => {
+    const june = sunTimes({ lat: 40, lon: -95, date: '2026-06-21' });
+    const dec = sunTimes({ lat: 40, lon: -95, date: '2026-12-21' });
+    expect((june.sunset! - june.sunrise!) / 60).toBeGreaterThan(14.5);
+    expect((june.sunset! - june.sunrise!) / 60).toBeLessThan(15.5);
+    expect((dec.sunset! - dec.sunrise!) / 60).toBeGreaterThan(8.5);
+    expect((dec.sunset! - dec.sunrise!) / 60).toBeLessThan(9.8);
+  });
+  it('reports polar day and night', () => {
+    expect(sunTimes({ lat: 80, lon: 0, date: '2026-06-21' }).polar).toBe('up');
+    expect(sunTimes({ lat: 80, lon: 0, date: '2026-12-21' }).polar).toBe('down');
   });
 });

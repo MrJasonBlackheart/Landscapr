@@ -20,6 +20,8 @@ export interface PlanSettings {
   /** Drawing and dragging snap to the grid; off = free-form. Missing (older saves) means on. */
   snap?: boolean;
   /** Where and when the 3D sun is computed. */
+  /** Degrees clockwise from the top of the plan to true north (where the north arrow points). Missing = 0. */
+  north?: number;
   sun?: { lat: number; lon: number; date: string };
 }
 

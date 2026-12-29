@@ -7,11 +7,12 @@ import { drawGrid, type GridColors } from './canvas/grid';
 import { attachInput } from './canvas/input';
 import { attachTools } from './canvas/tools';
 import { drawBackground, drawObjects } from './canvas/draw';
-import { screenToWorld, sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
+import { screenToWorld, sliderToZoom, worldToScreen, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
-import { clockLabel, defaultSun, sunAt } from './sun';
+import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
+import { SUN_BANDS, bandOf, computeShade, hoursAt, shadeImage, sunSamples, type ShadeMap } from './shade';
 import { makeShareLink, readShareLink } from './store/share';
-import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput } from './ui/components';
+import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -20,6 +21,7 @@ const canvas3d = document.getElementById('canvas3d') as HTMLCanvasElement;
 const modeUi = document.getElementById('mode') as HTMLElement;
 const zoomUi = document.getElementById('zoom') as HTMLElement;
 const sunUi = document.getElementById('sun') as HTMLElement;
+const compassUi = document.getElementById('compass') as HTMLElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 
 const css = getComputedStyle(document.documentElement);
@@ -61,6 +63,9 @@ function resize() {
   schedule();
 }
 
+let shadeOn = false;
+let shadeMap: ShadeMap | null = null;
+let shadeBitmap: HTMLCanvasElement | null = null;
 let queued = false;
 function schedule() {
   if (queued) return;
@@ -71,6 +76,14 @@ function schedule() {
     const underlay = bg && bgImage ? () => drawBackground(ctx, dpr, store.view, bg, bgImage!) : undefined;
     drawGrid(ctx, w, h, dpr, store.view, gridMeters(store.plan.settings), colors, underlay);
     drawObjects(ctx, dpr, store.view, store.plan, store.editor, objectColors);
+    if (shadeOn && shadeMap && shadeBitmap) {
+      const p = worldToScreen(store.view, shadeMap.x0, shadeMap.y0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 0.5;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(shadeBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
+      ctx.globalAlpha = 1;
+    }
   });
 }
 store.subscribe(schedule);
@@ -114,7 +127,9 @@ const toolRow = document.createElement('div');
 toolRow.className = 'ui-inline';
 toolRow.append(toolSeg.el);
 
-const gridPanel = Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el));
+const normDeg = (v: number) => ((Math.round(v) % 360) + 360) % 360;
+const northInput = NumberInput(s.north ?? 0, (v) => update({ north: normDeg(v) }), { signed: true, step: 1 });
+const gridPanel = Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el), Field('North (°)', northInput.el));
 snap.el.classList.add('ui-panel__corner');
 gridPanel.append(snap.el);
 
@@ -293,6 +308,8 @@ function syncUi() {
   size.set(plan.settings.gridSize);
   unit.set(plan.settings.unit);
   snap.set(plan.settings.snap !== false);
+  northInput.set(plan.settings.north ?? 0);
+  compassUi.querySelector('#needle')?.setAttribute('transform', `rotate(${plan.settings.north ?? 0})`);
   const pct = (view.zoom / DEFAULT_ZOOM) * 100;
   slider.set(zoomToSlider(view.zoom, DEFAULT_ZOOM), `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`);
   toolSeg.set(editor.tool === 'line' ? 'line' : 'select');
@@ -351,14 +368,15 @@ readShareLink().then((shared) => {
 });
 
 // 2D / 3D walkthrough toggle. The 3D code (three.js) loads only when first used.
-let walk: { stop(): void; setSun(cfg: { lat: number; lon: number; date: string }, minutes: number): void } | null = null;
+let walk: { stop(): void; setSun(cfg: { lat: number; lon: number; date: string }, minutes: number, north: number): void } | null = null;
 
 // Sun panel (3D only): location, day, a play button and a time-of-day slider.
 const sunSettings = () => store.plan.settings.sun ?? defaultSun();
 let sunMinutes = 12 * 60;
 let playing = false;
 let playRaf = 0;
-const pushSun = () => walk?.setSun(sunSettings(), sunMinutes);
+const north = () => store.plan.settings.north ?? 0;
+const pushSun = () => walk?.setSun(sunSettings(), sunMinutes, north());
 const setSunField = (patch: Partial<ReturnType<typeof sunSettings>>) => {
   update({ sun: { ...sunSettings(), ...patch } });
   pushSun();
@@ -367,6 +385,45 @@ const lat = NumberInput(sunSettings().lat, (v) => setSunField({ lat: Math.max(-9
 const lon = NumberInput(sunSettings().lon, (v) => setSunField({ lon: Math.max(-180, Math.min(180, v)) }), { signed: true });
 const day = TextInput(sunSettings().date, (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && setSunField({ date: v }));
 day.el.type = 'date';
+const addr = TextInput('', () => {}, 'Address');
+const findBtn = Button('Find', () => findAddress());
+addr.el.addEventListener('keydown', (e) => e.key === 'Enter' && findAddress());
+const addrRow = document.createElement('div');
+addrRow.className = 'ui-inline';
+addrRow.append(addr.el, findBtn);
+const addrStatus = document.createElement('p');
+addrStatus.className = 'ui-hint';
+addrStatus.hidden = true;
+const sunTimesEl = document.createElement('p');
+sunTimesEl.className = 'ui-hint';
+async function findAddress() {
+  const q = addr.el.value.trim();
+  if (!q) return;
+  addrStatus.hidden = false;
+  addrStatus.textContent = 'Searching…';
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+    const hit = ((await r.json()) as { lat: string; lon: string; display_name: string }[])[0];
+    if (!hit) {
+      addrStatus.textContent = 'No match';
+      return;
+    }
+    const round = (v: string) => Math.round(Number(v) * 1e4) / 1e4;
+    setSunField({ lat: round(hit.lat), lon: round(hit.lon) });
+    showSunInputs();
+    addrStatus.textContent = hit.display_name;
+  } catch {
+    addrStatus.textContent = 'Lookup failed';
+  }
+}
+function showTimes() {
+  const t = sunTimes(sunSettings());
+  sunTimesEl.textContent = t.polar
+    ? t.polar === 'up'
+      ? 'The sun does not set'
+      : 'The sun does not rise'
+    : `Sunrise ${t.sunrise === null ? '–' : clockLabel(t.sunrise)} · Sunset ${t.sunset === null ? '–' : clockLabel(t.sunset)}`;
+}
 const timeSlider = Slider(
   (v) => {
     sunMinutes = v;
@@ -383,14 +440,79 @@ sunRow.append(Field('Latitude', lat.el), Field('Longitude', lon.el));
 const playRow = document.createElement('div');
 playRow.className = 'ui-row';
 playRow.append(playBtn, timeSlider.el);
-sunUi.append(Panel('Sun', sunRow, Field('Date', day.el), playRow));
+
+// The location block is shared: it sits in the 2D Sun panel and moves into the 3D one.
+const siteEl = document.createElement('div');
+siteEl.className = 'ui-stack';
+siteEl.append(addrRow, addrStatus, sunRow, Field('Date', day.el), sunTimesEl);
+
+const legend = document.createElement('div');
+legend.className = 'ui-legend';
+legend.hidden = true;
+for (const b of SUN_BANDS) {
+  const row = document.createElement('div');
+  row.innerHTML = `<i style="background:rgb(${b.color.join(',')})"></i><span>${b.label}</span>`;
+  legend.append(row);
+}
+const shadeToggle = Toggle('Sun hours', false, (v) => {
+  shadeOn = v;
+  legend.hidden = !v;
+  shadeTip.hidden = true;
+  if (v) queueShade(true);
+  schedule();
+});
+const sunPanel2d = Panel('Sun', siteEl, shadeToggle.el, legend);
+const sunPanel3d = Panel('Sun', playRow);
+sunPanel3d.insertBefore(siteEl, playRow);
+ui.append(sunPanel2d);
+sunUi.append(sunPanel3d);
+function placeSite(into: HTMLElement, before: HTMLElement) {
+  into.insertBefore(siteEl, before);
+}
 function showSunInputs() {
   const cfg = sunSettings();
   lat.set(cfg.lat);
   lon.set(cfg.lon);
   day.set(cfg.date);
   timeSlider.set(sunMinutes, clockLabel(sunMinutes));
+  showTimes();
 }
+showTimes();
+
+// Shade map: recomputed (debounced) when objects, location, date or north change.
+const shadeTip = document.createElement('div');
+shadeTip.className = 'ui-tip';
+shadeTip.hidden = true;
+document.body.append(shadeTip);
+let shadeKey = '';
+let shadeTimer = 0;
+function queueShade(force = false) {
+  if (!shadeOn) return;
+  const key = JSON.stringify([sunSettings(), north()]) + store.plan.objects.length;
+  const objs = store.plan.objects;
+  if (!force && key === shadeKey && objs === shadeObjs) return;
+  shadeKey = key;
+  shadeObjs = objs;
+  clearTimeout(shadeTimer);
+  shadeTimer = window.setTimeout(() => {
+    shadeMap = computeShade(store.plan.objects, sunSamples(sunSettings(), north()));
+    shadeBitmap = shadeMap ? shadeImage(shadeMap) : null;
+    schedule();
+  }, 120);
+}
+let shadeObjs: unknown = null;
+store.subscribe(() => queueShade());
+canvas.addEventListener('pointermove', (e) => {
+  const at = screenToWorld(store.view, e.offsetX, e.offsetY);
+  const hrs = shadeOn && shadeMap ? hoursAt(shadeMap, at.x, at.y) : null;
+  shadeTip.hidden = hrs === null;
+  if (hrs === null) return;
+  shadeTip.textContent = `${hrs.toFixed(1)} h · ${bandOf(hrs).label.split(' ').slice(0, -1).join(' ')}`;
+  shadeTip.style.left = `${e.clientX + 14}px`;
+  shadeTip.style.top = `${e.clientY + 14}px`;
+});
+canvas.addEventListener('pointerleave', () => (shadeTip.hidden = true));
+
 function startPlay() {
   playing = true;
   playBtn.textContent = 'Pause';
@@ -429,7 +551,9 @@ async function setMode(m: '2d' | '3d') {
     const { startWalk } = await import('./view3d/walk');
     if (token !== modeToken) return;
     store.flush();
-    canvas.hidden = ui.hidden = zoomUi.hidden = true;
+    canvas.hidden = ui.hidden = zoomUi.hidden = compassUi.hidden = true;
+    shadeTip.hidden = true;
+    placeSite(sunPanel3d, playRow);
     canvas3d.hidden = false;
     walk = startWalk(canvas3d, store.plan, screenToWorld(store.view, w / 2, h / 2));
     sunUi.hidden = false;
@@ -441,10 +565,35 @@ async function setMode(m: '2d' | '3d') {
     walk?.stop();
     walk = null;
     canvas3d.hidden = true;
-    canvas.hidden = ui.hidden = zoomUi.hidden = false;
+    canvas.hidden = ui.hidden = zoomUi.hidden = compassUi.hidden = false;
+    placeSite(sunPanel2d, shadeToggle.el);
+    showSunInputs();
     schedule();
   }
 }
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && walk && !(e.target instanceof HTMLInputElement)) setMode('2d');
 });
+
+// North arrow: drag to rotate, double-click to reset.
+compassUi.innerHTML =
+  '<svg viewBox="-24 -24 48 48"><circle r="22"/><g id="needle"><path d="M0 -12 L6 8 L0 4 L-6 8Z"/><text y="-15" text-anchor="middle">N</text></g></svg>';
+const needle = compassUi.querySelector('#needle') as SVGGElement;
+needle.setAttribute('transform', `rotate(${north()})`);
+compassUi.title = 'North: drag to rotate, double-click to reset';
+compassUi.addEventListener('pointerdown', (e) => {
+  compassUi.setPointerCapture(e.pointerId);
+  const rotate = (ev: PointerEvent) => {
+    const r = compassUi.getBoundingClientRect();
+    const deg = (Math.atan2(ev.clientX - r.left - r.width / 2, -(ev.clientY - r.top - r.height / 2)) * 180) / Math.PI;
+    update({ north: normDeg(deg) });
+  };
+  rotate(e);
+  const up = () => {
+    compassUi.removeEventListener('pointermove', rotate);
+    compassUi.removeEventListener('pointerup', up);
+  };
+  compassUi.addEventListener('pointermove', rotate);
+  compassUi.addEventListener('pointerup', up);
+});
+compassUi.addEventListener('dblclick', () => update({ north: 0 }));
