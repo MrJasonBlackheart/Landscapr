@@ -380,6 +380,7 @@ const pushSun = () => walk?.setSun(sunSettings(), sunMinutes, north());
 const setSunField = (patch: Partial<ReturnType<typeof sunSettings>>) => {
   update({ sun: { ...sunSettings(), ...patch } });
   pushSun();
+  showTimes();
 };
 const lat = NumberInput(sunSettings().lat, (v) => setSunField({ lat: Math.max(-90, Math.min(90, v)) }), { signed: true });
 const lon = NumberInput(sunSettings().lon, (v) => setSunField({ lon: Math.max(-180, Math.min(180, v)) }), { signed: true });
