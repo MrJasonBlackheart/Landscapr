@@ -13,7 +13,7 @@ import {
   translate,
   type Handle,
 } from '../model/geometry';
-import { PRESETS, gridMeters, type LineObject, type PlanObject, type Pt } from '../model/plan';
+import { PRESETS, gridMeters, isGround, type LineObject, type PlanObject, type Pt, type ShapeObject } from '../model/plan';
 import type { Store, Tool } from '../store/store';
 import { gridLevel, screenToWorld } from './viewport';
 
@@ -84,7 +84,8 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
       }
     }
     if (best) return best;
-    return [...objects()].reverse().find((o) => o.type === 'shape' && pointInShape(p, o));
+    const shapesAt = [...objects()].reverse().filter((o): o is ShapeObject => o.type === 'shape' && pointInShape(p, o));
+    return shapesAt.find((o) => !isGround(o)) ?? shapesAt[0];
   }
 
   function startMove(e: PointerEvent) {

@@ -45,7 +45,7 @@ export interface LineObject {
   chain: string;
 }
 
-export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage' | 'siding';
+export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage' | 'siding' | 'rock' | 'brick' | 'flagstone';
 
 export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'plain', label: 'Plain' },
@@ -58,6 +58,9 @@ export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'water', label: 'Water' },
   { value: 'foliage', label: 'Foliage' },
   { value: 'siding', label: 'Siding' },
+  { value: 'rock', label: 'Rock' },
+  { value: 'brick', label: 'Brick' },
+  { value: 'flagstone', label: 'Flagstone' },
 ];
 
 /** A rectangle or ellipse filling the box with top-left (x, y), grid-snapped (meters). */
@@ -108,11 +111,27 @@ export const PRESETS: Preset[] = [
 ];
 
 const DEFAULT_HEIGHT_FT: Record<Surface, number> = {
-  plain: 1, mulch: 0.5, soil: 0.3, gravel: 0.1, paving: 0.3, wood: 1.5, turf: 0.1, water: 2, foliage: 8, siding: 10,
+  plain: 1, mulch: 0.5, soil: 0.3, gravel: 0.1, paving: 0.3, wood: 1.5, turf: 0.1, water: 2, foliage: 8, siding: 10, rock: 0.3, brick: 0.3, flagstone: 0.3,
 };
 
 /** 3D height in meters, falling back to a per-surface default for shapes saved before heights existed. */
-export const heightOf = (s: ShapeObject): number => s.height ?? DEFAULT_HEIGHT_FT[s.surface] * UNITS.ft.meters;
+export const heightOf = (s: ShapeObject): number =>
+  isGround(s) ? GROUND_HEIGHT : (s.height ?? DEFAULT_HEIGHT_FT[s.surface] * UNITS.ft.meters);
+
+/** A shape labeled "ground" is a base layer: drawn under other shapes, paper-thin in 3D, and textured from the rest of its label. */
+export const isGround = (s: Pick<ShapeObject, 'label'>): boolean => /\bground\b/i.test(s.label);
+export const GROUND_HEIGHT = 0.02;
+
+/** The surface a shape renders with: ground shapes pick rock, brick, flagstone or grass from their label (default soil). */
+export function surfaceOf(s: ShapeObject): Surface {
+  if (!isGround(s)) return s.surface;
+  const l = s.label.toLowerCase();
+  if (l.includes('flagstone') || l.includes('flag stone')) return 'flagstone';
+  if (l.includes('brick')) return 'brick';
+  if (l.includes('rock') || l.includes('stone')) return 'rock';
+  if (l.includes('grass') || l.includes('turf') || l.includes('lawn')) return 'turf';
+  return 'soil';
+}
 
 /** Optional photo under the grid for tracing. The image itself lives in IndexedDB. */
 export interface Background {

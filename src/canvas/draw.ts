@@ -1,5 +1,5 @@
 import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, placeShape } from '../model/geometry';
-import { PRESETS, gridMeters, type Background, type LineObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
+import { PRESETS, gridMeters, isGround, surfaceOf, type Background, type LineObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
 import type { EditorState } from '../store/store';
 import { gridLevel, worldToScreen } from './viewport';
 
@@ -50,7 +50,7 @@ export function drawObjects(
   const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
   const single = picked.length === 1 ? picked[0] : undefined;
 
-  for (const s of shapes) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id));
+  for (const s of [...shapes.filter(isGround), ...shapes.filter((s) => !isGround(s))]) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id));
 
   for (const l of lines) {
     const selected = editor.selectedIds.includes(l.id);
@@ -161,7 +161,7 @@ function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c:
   else ctx.ellipse(p.x + w / 2, p.y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * 0.8;
-  ctx.fillStyle = c.surfaces[s.surface];
+  ctx.fillStyle = c.surfaces[surfaceOf(s)];
   ctx.fill();
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = selected ? c.selection : c.shapeStroke;

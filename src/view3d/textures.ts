@@ -140,6 +140,79 @@ function paint(kind: TextureKind): HTMLCanvasElement {
       g.fillStyle = grad;
       g.fillRect(0, j * t, SIZE, t);
     }
+  } else if (kind === 'rock') {
+    fill('#55534f');
+    const tones = ['#8c8982', '#74716b', '#a19d94', '#686560', '#b1ada3', '#7f7b73'];
+    for (let i = 0; i < 160; i++) {
+      const x = r() * SIZE;
+      const y = r() * SIZE;
+      const rx = 8 + r() * 14;
+      const ry = rx * (0.6 + r() * 0.4);
+      const a = r() * Math.PI;
+      const tone = pick(r, tones);
+      wrap(x, y, (px, py) => {
+        g.fillStyle = 'rgba(20,18,16,0.45)';
+        g.beginPath();
+        g.ellipse(px + 2, py + 2, rx, ry, a, 0, 7);
+        g.fill();
+        const grad = g.createRadialGradient(px - rx * 0.3, py - ry * 0.3, 1, px, py, rx);
+        grad.addColorStop(0, '#ffffff55');
+        grad.addColorStop(1, '#00000033');
+        g.fillStyle = tone;
+        g.beginPath();
+        g.ellipse(px, py, rx, ry, a, 0, 7);
+        g.fill();
+        g.fillStyle = grad;
+        g.fill();
+      });
+    }
+  } else if (kind === 'brick') {
+    fill('#b9b2a5');
+    const rows = 8;
+    const cols = 4;
+    const bh = SIZE / rows;
+    const bw = SIZE / cols;
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const x = i * bw + (j % 2 ? bw / 2 : 0);
+        const red = 150 + Math.floor(r() * 40);
+        g.fillStyle = `rgb(${red},${Math.floor(red * 0.42)},${Math.floor(red * 0.32)})`;
+        for (const dx of [-SIZE, 0]) g.fillRect(x + dx + 1.5, j * bh + 1.5, bw - 3, bh - 3);
+      }
+    }
+    for (let i = 0; i < 2500; i++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? '255,220,200' : '60,25,15'},0.08)`;
+      g.fillRect(r() * SIZE, r() * SIZE, 2, 2);
+    }
+  } else if (kind === 'flagstone') {
+    const seeds = Array.from({ length: 14 }, () => ({ x: r() * SIZE, y: r() * SIZE, v: 150 + Math.floor(r() * 45), w: r() }));
+    const img = g.createImageData(SIZE, SIZE);
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        let d1 = Infinity;
+        let d2 = Infinity;
+        let near = seeds[0];
+        for (const s of seeds)
+          for (const dx of [-SIZE, 0, SIZE])
+            for (const dy of [-SIZE, 0, SIZE]) {
+              const d = Math.hypot(x - s.x - dx, y - s.y - dy);
+              if (d < d1) {
+                d2 = d1;
+                d1 = d;
+                near = s;
+              } else if (d < d2) d2 = d;
+            }
+        const gap = d2 - d1 < 3;
+        const n = (Math.sin(x * 0.9) * Math.cos(y * 1.3) + 1) * 4;
+        const v = gap ? 90 : near.v + n;
+        const k = (y * SIZE + x) * 4;
+        img.data[k] = v + 8 * near.w;
+        img.data[k + 1] = v;
+        img.data[k + 2] = v - 14 + 10 * near.w;
+        img.data[k + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
   } else if (kind === 'leaf' || kind === 'foliage') {
     fill('#3f7f3c');
     const greens = ['#2f6b2f', '#4f9447', '#5fa352', '#377a37', '#6bb25c', '#2a5e2c'];

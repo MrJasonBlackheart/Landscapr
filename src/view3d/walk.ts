@@ -5,6 +5,7 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  PlaneGeometry,
   DirectionalLight,
   Float32BufferAttribute,
   Fog,
@@ -32,7 +33,7 @@ import {
   LineBasicMaterial,
   BufferGeometry,
 } from 'three';
-import { heightOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
+import { heightOf, isGround, surfaceOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
 import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
@@ -120,6 +121,17 @@ function buildBox(s: ShapeObject): Mesh {
   const mesh = new Mesh(new BoxGeometry(s.w, hgt, s.h), [side, side, top, side, side, side]);
   mesh.position.set(s.x + s.w / 2, hgt / 2, s.y + s.h / 2);
   mesh.castShadow = s.surface === 'siding' || hgt > 0.8;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Ground is a single textured face (no sides), so nothing dark shows when the camera starts on top of it. */
+function buildGroundSheet(s: ShapeObject): Mesh {
+  const geo = s.kind === 'rect' ? new PlaneGeometry(s.w, s.h) : new CircleGeometry(1, 48);
+  const mesh = new Mesh(geo, surfaceMaterial(s.surface as TextureKind, s.w / TILE, s.h / TILE));
+  mesh.rotation.x = -Math.PI / 2;
+  if (s.kind !== 'rect') mesh.scale.set(s.w / 2, s.h / 2, 1);
+  mesh.position.set(s.x + s.w / 2, heightOf(s), s.y + s.h / 2);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -414,10 +426,16 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   setSun(defaultSun(), 12 * 60, 0);
 
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
-  const models = new Map(shapes.map((s) => [s.id, modelFor(s.label)] as const));
+  const models = new Map(shapes.map((s) => [s.id, isGround(s) ? undefined : modelFor(s.label)] as const));
   const ponds = shapes.filter((s) => s.surface === 'water' && s.kind === 'ellipse' && !models.get(s.id));
   scene.add(buildGround(ponds));
-  for (const s of shapes) {
+  for (const raw of shapes) {
+    const ground = isGround(raw);
+    const s = ground ? { ...raw, surface: surfaceOf(raw) } : raw;
+    if (ground) {
+      scene.add(buildGroundSheet(s));
+      continue;
+    }
     const water = s.surface === 'water' && s.kind === 'ellipse';
     const def = models.get(s.id);
     if (def) scene.add(buildModel(s, def));

@@ -459,16 +459,25 @@ const shadeToggle = Toggle('Sun hours', false, (v) => {
   shadeOn = v;
   legend.hidden = !v;
   shadeTip.hidden = true;
+  siteEl.hidden = playRow.hidden = !v;
+  if (!v) stopPlay();
   if (v) queueShade(true);
   schedule();
 });
-const sunPanel2d = Panel('Sun', siteEl, shadeToggle.el, legend);
-const sunPanel3d = Panel('Sun', playRow);
-sunPanel3d.insertBefore(siteEl, playRow);
+const sunPanel2d = Panel('Sun', shadeToggle.el, siteEl, playRow, legend);
+siteEl.hidden = playRow.hidden = true;
+const sunPanel3d = Panel('Sun');
 ui.append(sunPanel2d);
 sunUi.append(sunPanel3d);
-function placeSite(into: HTMLElement, before: HTMLElement) {
-  into.insertBefore(siteEl, before);
+function placeSite(in3d: boolean) {
+  if (in3d) {
+    sunPanel3d.append(siteEl, playRow);
+    siteEl.hidden = playRow.hidden = false;
+  } else {
+    sunPanel2d.insertBefore(siteEl, legend);
+    sunPanel2d.insertBefore(playRow, legend);
+    siteEl.hidden = playRow.hidden = !shadeOn;
+  }
 }
 function showSunInputs() {
   const cfg = sunSettings();
@@ -554,7 +563,7 @@ async function setMode(m: '2d' | '3d') {
     store.flush();
     canvas.hidden = ui.hidden = zoomUi.hidden = compassUi.hidden = true;
     shadeTip.hidden = true;
-    placeSite(sunPanel3d, playRow);
+    placeSite(true);
     canvas3d.hidden = false;
     walk = startWalk(canvas3d, store.plan, screenToWorld(store.view, w / 2, h / 2));
     sunUi.hidden = false;
@@ -567,7 +576,7 @@ async function setMode(m: '2d' | '3d') {
     walk = null;
     canvas3d.hidden = true;
     canvas.hidden = ui.hidden = zoomUi.hidden = compassUi.hidden = false;
-    placeSite(sunPanel2d, shadeToggle.el);
+    placeSite(false);
     showSunInputs();
     schedule();
   }
