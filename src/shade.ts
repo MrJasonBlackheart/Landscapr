@@ -6,6 +6,8 @@ import { sunAt, type SunSettings } from './sun';
 const MIN_HEIGHT = 0.5;
 const MAX_CELLS = 160;
 const MAX_REACH = 120;
+/** The map only covers ground within this distance (m) of an object, so far-apart objects don't paint empty space between them. */
+const MARGIN = 2;
 
 export interface ShadeMap {
   x0: number;
@@ -13,7 +15,7 @@ export interface ShadeMap {
   cell: number;
   nx: number;
   ny: number;
-  /** Hours of direct sun per cell, row-major. */
+  /** Hours of direct sun per cell, row-major; -1 where the cell is too far from any object to be mapped. */
   hours: Float32Array;
 }
 
@@ -47,12 +49,13 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
       minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
     }
   }
-  const pad = 3;
+  const pad = MARGIN;
   minX -= pad; minY -= pad; maxX += pad; maxY += pad;
   const cell = Math.max(0.25, Math.max(maxX - minX, maxY - minY) / MAX_CELLS);
   const nx = Math.ceil((maxX - minX) / cell);
   const ny = Math.ceil((maxY - minY) / cell);
   const hm = new Float32Array(nx * ny);
+  const near = new Uint8Array(nx * ny);
   let tallest = 0;
   const raise = (i: number, j: number, h: number) => {
     if (i < 0 || j < 0 || i >= nx || j >= ny) return;
@@ -60,6 +63,40 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
     if (h > hm[k]) hm[k] = h;
     if (h > tallest) tallest = h;
   };
+  const markShape = (s: ShapeObject) => {
+    const i0 = Math.max(0, Math.floor((s.x - minX) / cell));
+    const i1 = Math.min(nx - 1, Math.ceil((s.x + s.w - minX) / cell));
+    const j0 = Math.max(0, Math.floor((s.y - minY) / cell));
+    const j1 = Math.min(ny - 1, Math.ceil((s.y + s.h - minY) / cell));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++)
+        if (pointInShape({ x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell }, s)) near[j * nx + i] = 1;
+  };
+  const markLine = (l: LineObject) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) / (cell / 2)));
+    for (let t = 0; t <= n; t++) {
+      const i = Math.floor((l.a.x + ((l.b.x - l.a.x) * t) / n - minX) / cell);
+      const j = Math.floor((l.a.y + ((l.b.y - l.a.y) * t) / n - minY) / cell);
+      if (i >= 0 && j >= 0 && i < nx && j < ny) near[j * nx + i] = 1;
+    }
+  };
+  for (const o of objects) o.type === 'shape' ? markShape(o) : markLine(o);
+  // Grow the marked footprint by MARGIN (box dilation, one axis at a time).
+  const r = Math.ceil(MARGIN / cell);
+  const grow = (horizontal: boolean) => {
+    const src = near.slice();
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        if (!src[j * nx + i]) continue;
+        for (let d = -r; d <= r; d++) {
+          const ii = horizontal ? i + d : i;
+          const jj = horizontal ? j : j + d;
+          if (ii >= 0 && jj >= 0 && ii < nx && jj < ny) near[jj * nx + ii] = 1;
+        }
+      }
+  };
+  grow(true);
+  grow(false);
   for (const o of objects) {
     if (!casts(o)) continue;
     if (o.type === 'shape') {
@@ -88,7 +125,7 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
   const hours = new Float32Array(nx * ny);
   const per = stepMin / 60;
   if (tallest === 0) {
-    hours.fill(samples.length * per);
+    for (let k = 0; k < hours.length; k++) hours[k] = near[k] ? samples.length * per : -1;
     return { x0: minX, y0: minY, cell, nx, ny, hours };
   }
   for (const s of samples) {
@@ -101,6 +138,7 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
     for (let j = 0; j < ny; j++)
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i;
+        if (!near[k]) continue;
         const own = hm[k];
         let lit = true;
         for (let n = 1; n <= steps; n++) {
@@ -116,6 +154,7 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
         if (lit) hours[k] += per;
       }
   }
+  for (let k = 0; k < hours.length; k++) if (!near[k]) hours[k] = -1;
   return { x0: minX, y0: minY, cell, nx, ny, hours };
 }
 
@@ -137,6 +176,7 @@ export function shadeImage(m: ShadeMap): HTMLCanvasElement {
   const g = c.getContext('2d')!;
   const img = g.createImageData(m.nx, m.ny);
   for (let k = 0; k < m.hours.length; k++) {
+    if (m.hours[k] < 0) continue;
     const [r, gg, b] = bandOf(m.hours[k]).color;
     img.data.set([r, gg, b, 255], k * 4);
   }
@@ -147,5 +187,7 @@ export function shadeImage(m: ShadeMap): HTMLCanvasElement {
 export function hoursAt(m: ShadeMap, x: number, y: number): number | null {
   const i = Math.floor((x - m.x0) / m.cell);
   const j = Math.floor((y - m.y0) / m.cell);
-  return i < 0 || j < 0 || i >= m.nx || j >= m.ny ? null : m.hours[j * m.nx + i];
+  if (i < 0 || j < 0 || i >= m.nx || j >= m.ny) return null;
+  const h = m.hours[j * m.nx + i];
+  return h < 0 ? null : h;
 }
