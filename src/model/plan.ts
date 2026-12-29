@@ -33,6 +33,8 @@ export interface LineObject {
   a: Pt;
   b: Pt;
   dashed: boolean;
+  /** 3D height in meters; 0 or unset renders flat on the ground. */
+  height?: number;
   /** Locked lines can't be edited, moved or deleted. */
   locked: boolean;
   /** Lines drawn in one click-sequence share a chain; a closed chain is a shape with an area. */

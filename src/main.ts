@@ -184,11 +184,13 @@ const width = NumberInput(1, setDim('w'), { min: 0 });
 const height = NumberInput(1, setDim('h'), { min: 0 });
 const height3d = NumberInput(1, (v) => edit((o) => (o.type === 'shape' ? { ...o, height: Math.max(0.01, v * unitM()) } : o)), { min: 0 });
 const height3dField = Field('3D height', height3d.el);
+const lineHeight = NumberInput(0, (v) => edit((o) => (o.type === 'line' ? { ...o, height: Math.max(0, v * unitM()) } : o)), { min: 0 });
+const lineHeightField = Field('3D height', lineHeight.el);
 const dims = document.createElement('div');
 dims.className = 'ui-row';
 dims.append(Field('Width', width.el), Field('Height', height.el));
 const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
-const selPanel = Panel('Selection', labelField, surfaceField, dims, height3dField, styleField, del);
+const selPanel = Panel('Selection', labelField, surfaceField, dims, height3dField, styleField, lineHeightField, del);
 const selTitle = selPanel.querySelector('.ui-panel__title')!;
 addEventListener('landscapr:edit-label', () => label.el.focus());
 
@@ -305,7 +307,8 @@ function syncUi() {
     const one = picked.length === 1 && picked[0].type === 'shape' ? (picked[0] as ShapeObject) : null;
     selTitle.textContent = one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
     labelField.hidden = surfaceField.hidden = dims.hidden = height3dField.hidden = !one;
-    styleField.hidden = !lines.length;
+    styleField.hidden = lineHeightField.hidden = !lines.length;
+    if (lines[0] && lines[0].type === 'line') lineHeight.set(Math.round(((lines[0].height ?? 0) / unitM()) * 100) / 100);
     if (one) {
       label.set(one.label);
       surface.set(one.surface);
@@ -316,7 +319,7 @@ function syncUi() {
     }
     const dashed = new Set(lines.filter((o) => !o.locked).map((o) => o.type === 'line' && o.dashed));
     style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
-    for (const f of [labelField, surfaceField, dims, height3dField, styleField]) f.inert = allLocked;
+    for (const f of [labelField, surfaceField, dims, height3dField, styleField, lineHeightField]) f.inert = allLocked;
     del.disabled = allLocked;
     del.textContent = editable.length > 1 ? `Delete ${editable.length} items` : 'Delete';
   }

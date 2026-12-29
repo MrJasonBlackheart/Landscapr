@@ -197,11 +197,13 @@ function buildLine(l: LineObject): Group {
   const gap = l.dashed ? 0.25 : 0;
   for (let t = 0; t < len; t += seg + gap) {
     const sl = Math.min(seg, len - t);
-    const m = new Mesh(new BoxGeometry(sl, 0.02, 0.07), mat);
+    const h = l.height && l.height > 0 ? l.height : 0.02;
+    const m = new Mesh(new BoxGeometry(sl, h, l.height ? 0.1 : 0.07), mat);
     const mid = t + sl / 2;
-    m.position.set(l.a.x + (dx / len) * mid, 0.04, l.a.y + (dz / len) * mid);
+    m.position.set(l.a.x + (dx / len) * mid, l.height ? h / 2 : 0.04, l.a.y + (dz / len) * mid);
     m.rotation.y = angle;
     m.receiveShadow = true;
+    m.castShadow = !!l.height;
     g.add(m);
   }
   return g;
