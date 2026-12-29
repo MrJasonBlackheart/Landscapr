@@ -49,7 +49,7 @@ The Sun panel (bottom of 3D) takes latitude, longitude and a date; **Play** anim
 
 ### Ground
 
-Label a shape "ground" to make it a base layer: it is drawn under every other shape, selected last, flat in 3D and casts no shade. Add a word to choose its texture: `rock`, `brick`, `flagstone` or `grass` (plain "ground" is soil). Logic is `isGround`/`surfaceOf` in `src/model/plan.ts`; textures are in `src/view3d/textures.ts`.
+Label a shape "ground" to make it a base layer: it is drawn under every other shape, selected last, flat in 3D and casts no shade. Pick a texture in the Surface dropdown, or (while Surface is Plain) add a word to the label: `rock`, `brick`, `flagstone` or `grass` (plain "ground" is soil). Logic is `isGround`/`surfaceOf` in `src/model/plan.ts`; textures are in `src/view3d/textures.ts`.
 
 ### Label → 3D model
 

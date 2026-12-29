@@ -11,6 +11,9 @@ describe('ground shapes', () => {
     expect(surfaceOf(shape('rock ground'))).toBe('rock');
     expect(surfaceOf(shape('ground - grass'))).toBe('turf');
   });
+  it('lets the Surface dropdown override the label', () => {
+    expect(surfaceOf({ ...shape('brick ground'), surface: 'gravel' })).toBe('gravel');
+  });
   it('only applies to the word ground and is paper-thin', () => {
     expect(isGround(shape('backgrounds'))).toBe(false);
     expect(surfaceOf(shape('brick wall'))).toBe('plain');

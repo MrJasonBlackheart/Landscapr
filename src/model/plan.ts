@@ -122,9 +122,9 @@ export const heightOf = (s: ShapeObject): number =>
 export const isGround = (s: Pick<ShapeObject, 'label'>): boolean => /\bground\b/i.test(s.label);
 export const GROUND_HEIGHT = 0.02;
 
-/** The surface a shape renders with: ground shapes pick rock, brick, flagstone or grass from their label (default soil). */
+/** The surface a shape renders with. A ground shape uses its Surface dropdown when one is chosen; otherwise (plain) it reads rock, brick, flagstone or grass from its label, defaulting to soil. */
 export function surfaceOf(s: ShapeObject): Surface {
-  if (!isGround(s)) return s.surface;
+  if (!isGround(s) || s.surface !== 'plain') return s.surface;
   const l = s.label.toLowerCase();
   if (l.includes('flagstone') || l.includes('flag stone')) return 'flagstone';
   if (l.includes('brick')) return 'brick';
