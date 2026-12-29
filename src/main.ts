@@ -439,7 +439,7 @@ const sunRow = document.createElement('div');
 sunRow.className = 'ui-row';
 sunRow.append(Field('Latitude', lat.el), Field('Longitude', lon.el));
 const playRow = document.createElement('div');
-playRow.className = 'ui-row';
+playRow.className = 'ui-stack';
 playRow.append(playBtn, timeSlider.el);
 
 // The location block is shared: it sits in the 2D Sun panel and moves into the 3D one.

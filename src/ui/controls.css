@@ -198,3 +198,6 @@
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-panel);
 }
+.ui-stack > .ui-slider--inline {
+  width: 100%;
+}

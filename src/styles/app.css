@@ -71,12 +71,8 @@ body,
 
 #sun {
   position: absolute;
-  bottom: var(--space-4);
-  left: 50%;
-  transform: translateX(-50%);
-}
-#sun .ui-panel {
-  width: 360px;
+  top: var(--space-4);
+  left: var(--space-4);
 }
 
 #compass {
