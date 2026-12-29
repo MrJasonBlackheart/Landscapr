@@ -9,7 +9,8 @@ import { attachTools } from './canvas/tools';
 import { drawBackground, drawObjects } from './canvas/draw';
 import { sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
-import { Button, Field, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
+import { makeShareLink, readShareLink } from './store/share';
+import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -103,6 +104,42 @@ const toolSeg = Segmented<'select' | 'line'>(
   'select',
   (t) => tools.setTool(t),
 );
+
+const snap = LockToggle('Lock to grid', store.plan.settings.snap !== false, (v) => update({ snap: v }));
+const toolRow = document.createElement('div');
+toolRow.className = 'ui-inline';
+toolRow.append(toolSeg.el, snap.el);
+
+// Projects
+const nameInput = TextInput(store.name, (v) => store.rename(v.trim() || 'Untitled'), 'Project name');
+const projectSelect = Select<string>([], '', (id) => switchTo(() => store.open(id)));
+const newBtn = Button('New', () => switchTo(() => store.create(nextName())));
+const shareBtn = Button('Copy share link', async () => {
+  const link = await makeShareLink(store.name, store.plan);
+  await navigator.clipboard.writeText(link).catch(() => prompt('Copy this link', link));
+  shareBtn.textContent = 'Link copied';
+  setTimeout(() => (shareBtn.textContent = 'Copy share link'), 1500);
+});
+const deleteBtn = Button(
+  'Delete project',
+  () => confirm(`Delete "${store.name}"? This can't be undone.`) && switchTo(() => store.remove()),
+  { variant: 'danger' },
+);
+const projRow = document.createElement('div');
+projRow.className = 'ui-inline';
+projRow.append(projectSelect.el, newBtn);
+const projPanel = Panel('Project', projRow, nameInput.el, shareBtn, deleteBtn);
+function nextName() {
+  let n = store.projects.length + 1;
+  while (store.projects.some((p) => p.name === `Yard ${n}`)) n++;
+  return `Yard ${n}`;
+}
+function switchTo(fn: () => void) {
+  fn();
+  tools.setTool('select');
+  bgImage?.close();
+  bgImage = null;
+}
 
 // Palette
 const palette = document.createElement('div');
@@ -215,8 +252,9 @@ const bgPanel = Panel('Photo', addBtn, bgActions, opacityField, calBox, removeBt
 const SHOW_PHOTO_PANEL = false;
 
 ui.append(
+  projPanel,
   Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el)),
-  Panel('Tool', toolSeg.el, hint),
+  Panel('Tool', toolRow, hint),
   Panel('Shapes', palette),
   selPanel,
   ...(SHOW_PHOTO_PANEL ? [bgPanel] : []),
@@ -228,8 +266,27 @@ const slider = Slider((t) => {
 }, 'Zoom');
 zoomUi.append(slider.el);
 
+let listed = '';
+function syncProjects() {
+  const key = JSON.stringify(store.projects) + store.currentId;
+  if (key === listed) return;
+  listed = key;
+  projectSelect.el.replaceChildren(...store.projects.map((p) => new Option(p.name, p.id)));
+  projectSelect.set(store.currentId);
+}
+
 function syncUi() {
+  if (store.freshView && w) {
+    store.freshView = false;
+    store.setView({ ...store.view, x: w / 2, y: h / 2 });
+    return;
+  }
   const { view, editor, plan } = store;
+  syncProjects();
+  nameInput.set(store.name);
+  size.set(plan.settings.gridSize);
+  unit.set(plan.settings.unit);
+  snap.set(plan.settings.snap !== false);
   const pct = (view.zoom / DEFAULT_ZOOM) * 100;
   slider.set(zoomToSlider(view.zoom, DEFAULT_ZOOM), `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`);
   toolSeg.set(editor.tool === 'line' ? 'line' : 'select');
@@ -278,3 +335,9 @@ store.subscribe(syncUi);
 syncUi();
 resize();
 if (SHOW_PHOTO_PANEL) loadImage().then((b) => store.plan.background && setBgImage(b));
+
+readShareLink().then((shared) => {
+  if (!shared) return;
+  history.replaceState(null, '', location.pathname);
+  switchTo(() => store.create(shared.name, shared.plan));
+});

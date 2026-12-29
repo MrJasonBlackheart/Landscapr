@@ -41,8 +41,21 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     const r = el.getBoundingClientRect();
     return screenToWorld(store.view, e.clientX - r.left, e.clientY - r.top);
   };
-  const step = () => gridLevel(gridMeters(store.plan.settings), store.view.zoom).step;
-  const snapAt = (e: { clientX: number; clientY: number }): Pt => snapPt(worldAt(e), step());
+  const snapOn = () => store.plan.settings.snap !== false;
+  // Free-form still rounds to 1 mm so values stay tidy.
+  const step = () => (snapOn() ? gridLevel(gridMeters(store.plan.settings), store.view.zoom).step : 0.001);
+  const snapAt = (e: { clientX: number; clientY: number }): Pt => {
+    const w = worldAt(e);
+    if (!snapOn()) {
+      // Free-form still joins existing line ends so shapes can close.
+      const tol = HIT_PX / store.view.zoom;
+      for (const o of objects()) {
+        if (o.type !== 'line') continue;
+        for (const v of [o.a, o.b]) if (Math.hypot(v.x - w.x, v.y - w.y) <= tol) return v;
+      }
+    }
+    return snapPt(w, step());
+  };
 
   function setTool(tool: Tool, placing: string | null = null) {
     el.dataset.tool = tool;

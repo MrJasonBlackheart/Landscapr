@@ -120,10 +120,48 @@
   display: grid;
   gap: var(--space-2);
 }
-.ui-btn.is-active {
+.ui-button.is-active {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 2px var(--color-focus);
 }
 [hidden] {
   display: none !important;
+}
+.ui-icon-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+.ui-icon-toggle:hover {
+  background: var(--color-bg);
+}
+.ui-icon-toggle[aria-pressed='true'] {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.ui-icon-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ui-inline {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.ui-inline > :first-child {
+  flex: 1;
+  min-width: 0;
 }

@@ -26,3 +26,7 @@ Vite + TypeScript, Canvas 2D (no framework).
 ## Design system
 - Tokens: `src/styles/tokens.css` (CSS variables for color, spacing, type, radius, shadow, motion). Change the look there only; canvas colors are read from these tokens.
 - Components: `src/ui/components.ts` + `components.css`: `Panel`, `Field`, `NumberInput`, `Segmented`, `Slider`, `Button`, `Toggle`, `Select`, `TextInput`, `PaletteButton`. Surface fill colors are `--surface-*` tokens. Add new ones there using tokens only.
+## Projects and sharing
+- Projects are saved automatically in this browser; switch, create, rename or delete them in the Project panel.
+- **Copy share link** puts a snapshot of the project in the URL; opening it adds a copy to the recipient's projects. It is not live collaboration (that needs a backend).
+- The padlock next to the tools toggles snap-to-grid; unlocked = free-form drawing (line ends still join existing ends).

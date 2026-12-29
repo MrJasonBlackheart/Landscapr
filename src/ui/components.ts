@@ -222,3 +222,25 @@ export function Slider(onInput: (v: number) => void, ariaLabel: string, opts: { 
     },
   };
 }
+
+const LOCKED = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const UNLOCKED = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
+
+/** Square icon button with a padlock; pressed = locked. */
+export function LockToggle(title: string, checked: boolean, onChange: (v: boolean) => void): ToggleHandle {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ui-icon-toggle';
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  const set = (v: boolean) => {
+    b.setAttribute('aria-pressed', String(v));
+    b.innerHTML = v ? LOCKED : UNLOCKED;
+  };
+  set(checked);
+  b.addEventListener('click', () => {
+    onChange(b.getAttribute('aria-pressed') !== 'true');
+    b.blur();
+  });
+  return { el: b, set };
+}

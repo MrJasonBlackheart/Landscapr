@@ -17,6 +17,8 @@ export interface PlanSettings {
   unit: Unit;
   /** Real-world size of one grid square, expressed in `unit`. */
   gridSize: number;
+  /** Drawing and dragging snap to the grid; off = free-form. Missing (older saves) means on. */
+  snap?: boolean;
 }
 
 export interface Pt {
@@ -117,7 +119,7 @@ export interface View {
 export const gridMeters = (s: PlanSettings): number => s.gridSize * UNITS[s.unit].meters;
 
 export const defaultPlan = (): Plan => ({
-  settings: { unit: 'ft', gridSize: 1 },
+  settings: { unit: 'ft', gridSize: 1, snap: true },
   objects: [],
   background: null,
 });

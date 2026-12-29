@@ -18,33 +18,42 @@ export interface EditorState {
   hover: Pt | null;
 }
 
-const KEY = 'landscapr:doc';
+const LEGACY_KEY = 'landscapr:doc';
+const INDEX_KEY = 'landscapr:projects';
+const planKey = (id: string) => `landscapr:p:${id}`;
 const VERSION = 1;
 
-export interface Doc {
-  plan: Plan;
-  view: View;
-  /** Every visit starts at 100% zoom with the origin centered (caller centers it). */
-  freshView: boolean;
+export interface ProjectMeta {
+  id: string;
+  name: string;
 }
 
 type Listener = () => void;
 
-/** Minimal observable store holding the document and the viewport. */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/** Minimal observable store holding the open project, the viewport and the list of saved projects. */
 export class Store {
   plan: Plan;
-  view: View;
-  freshView: boolean;
-  editor: EditorState = { tool: 'select', placing: null, calibration: [], selectedIds: [], marquee: null, draft: null, hover: null };
+  view: View = defaultView();
+  /** Every project opens at 100% zoom with the origin centered (the caller centers it). */
+  freshView = true;
+  projects: ProjectMeta[];
+  currentId: string;
+  editor: EditorState = emptyEditor();
   private listeners = new Set<Listener>();
   private saveTimer: number | undefined;
 
   constructor() {
-    const doc = load();
-    this.plan = doc.plan;
-    this.view = doc.view;
-    this.freshView = doc.freshView;
+    const idx = loadIndex();
+    this.projects = idx.list;
+    this.currentId = idx.current;
+    this.plan = loadPlan(this.currentId);
     addEventListener('pagehide', () => this.flush());
+  }
+
+  get name(): string {
+    return this.projects.find((p) => p.id === this.currentId)?.name ?? '';
   }
 
   subscribe(fn: Listener): () => void {
@@ -67,6 +76,49 @@ export class Store {
     this.listeners.forEach((l) => l());
   }
 
+  open(id: string): void {
+    if (id === this.currentId || !this.projects.some((p) => p.id === id)) return;
+    this.flush();
+    this.show(id);
+  }
+
+  create(name: string, plan: Plan = defaultPlan()): void {
+    this.flush();
+    const id = uid();
+    this.projects = [...this.projects, { id, name }];
+    savePlan(id, plan);
+    this.show(id);
+  }
+
+  rename(name: string): void {
+    this.projects = this.projects.map((p) => (p.id === this.currentId ? { ...p, name } : p));
+    this.saveIndex();
+    this.listeners.forEach((l) => l());
+  }
+
+  /** Deletes the open project; always leaves at least one project. */
+  remove(): void {
+    clearTimeout(this.saveTimer);
+    localStorage.removeItem(planKey(this.currentId));
+    this.projects = this.projects.filter((p) => p.id !== this.currentId);
+    if (!this.projects.length) {
+      const id = uid();
+      this.projects = [{ id, name: 'My yard' }];
+      savePlan(id, defaultPlan());
+    }
+    this.show(this.projects[0].id);
+  }
+
+  private show(id: string): void {
+    this.currentId = id;
+    this.plan = loadPlan(id);
+    this.view = defaultView();
+    this.freshView = true;
+    this.editor = emptyEditor();
+    this.saveIndex();
+    this.listeners.forEach((l) => l());
+  }
+
   private changed(): void {
     this.listeners.forEach((l) => l());
     clearTimeout(this.saveTimer);
@@ -75,24 +127,68 @@ export class Store {
 
   flush(): void {
     clearTimeout(this.saveTimer);
+    savePlan(this.currentId, this.plan);
+  }
+
+  private saveIndex(): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ version: VERSION, plan: this.plan }));
+      localStorage.setItem(INDEX_KEY, JSON.stringify({ current: this.currentId, list: this.projects }));
     } catch {
-      /* storage full or unavailable: keep working in memory */
+      /* storage unavailable: keep working in memory */
     }
   }
 }
 
-function load(): Doc {
-  const fresh: Doc = { plan: defaultPlan(), view: defaultView(), freshView: true };
+function emptyEditor(): EditorState {
+  return { tool: 'select', placing: null, calibration: [], selectedIds: [], marquee: null, draft: null, hover: null };
+}
+
+function savePlan(id: string, plan: Plan): void {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return fresh;
+    localStorage.setItem(planKey(id), JSON.stringify({ version: VERSION, plan }));
+  } catch {
+    /* storage full or unavailable: keep working in memory */
+  }
+}
+
+function loadPlan(id: string): Plan {
+  try {
+    const raw = localStorage.getItem(planKey(id));
+    if (!raw) return defaultPlan();
     const d = JSON.parse(raw);
     // Future schema changes: migrate by d.version here.
-    if (d.version !== VERSION) return fresh;
-    return { plan: { ...defaultPlan(), ...d.plan }, view: defaultView(), freshView: true };
+    if (d.version !== VERSION) return defaultPlan();
+    return { ...defaultPlan(), ...d.plan };
   } catch {
-    return fresh;
+    return defaultPlan();
   }
+}
+
+function loadIndex(): { current: string; list: ProjectMeta[] } {
+  try {
+    const d = JSON.parse(localStorage.getItem(INDEX_KEY) ?? 'null');
+    if (d?.list?.length) {
+      const current = d.list.some((p: ProjectMeta) => p.id === d.current) ? d.current : d.list[0].id;
+      return { current, list: d.list };
+    }
+  } catch {
+    /* fall through to a fresh index */
+  }
+  // First run with projects: adopt the single pre-projects document, if any.
+  const id = uid();
+  const legacy = localStorage.getItem(LEGACY_KEY);
+  if (legacy) {
+    try {
+      localStorage.setItem(planKey(id), legacy);
+    } catch {
+      /* ignore */
+    }
+  }
+  const idx = { current: id, list: [{ id, name: 'My yard' }] };
+  try {
+    localStorage.setItem(INDEX_KEY, JSON.stringify(idx));
+  } catch {
+    /* ignore */
+  }
+  return idx;
 }
