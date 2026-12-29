@@ -36,6 +36,7 @@ export function drawObjects(
   plan: Plan,
   editor: EditorState,
   c: ObjectColors,
+  outlineOnly = false,
 ): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineCap = 'round';
@@ -50,7 +51,7 @@ export function drawObjects(
   const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
   const single = picked.length === 1 ? picked[0] : undefined;
 
-  for (const s of [...shapes.filter(isGround), ...shapes.filter((s) => !isGround(s))]) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id));
+  for (const s of [...shapes.filter(isGround), ...shapes.filter((s) => !isGround(s))]) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id), outlineOnly);
 
   for (const l of lines) {
     const selected = editor.selectedIds.includes(l.id);
@@ -79,7 +80,7 @@ export function drawObjects(
     }
   }
 
-  for (const s of shapes) shapeLabel(ctx, view, s, unit, c, s.id === single?.id);
+  if (!outlineOnly) for (const s of shapes) shapeLabel(ctx, view, s, unit, c, s.id === single?.id);
 
   for (const o of picked) {
     if (o.type === 'line' && picked.length === 1) {
@@ -152,18 +153,20 @@ export function drawObjects(
   }
 }
 
-function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c: ObjectColors, selected: boolean) {
+function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c: ObjectColors, selected: boolean, outlineOnly = false) {
   const p = worldToScreen(view, s.x, s.y);
   const w = s.w * view.zoom;
   const h = s.h * view.zoom;
   ctx.beginPath();
   if (s.kind === 'rect') ctx.rect(p.x, p.y, w, h);
   else ctx.ellipse(p.x + w / 2, p.y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-  const alpha = ctx.globalAlpha;
-  ctx.globalAlpha = alpha * 0.8;
-  ctx.fillStyle = c.surfaces[surfaceOf(s)];
-  ctx.fill();
-  ctx.globalAlpha = alpha;
+  if (!outlineOnly) {
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fillStyle = c.surfaces[surfaceOf(s)];
+    ctx.fill();
+    ctx.globalAlpha = alpha;
+  }
   ctx.strokeStyle = selected ? c.selection : c.shapeStroke;
   ctx.lineWidth = selected ? 2.5 : 1.5;
   ctx.stroke();

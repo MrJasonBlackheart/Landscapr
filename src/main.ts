@@ -77,21 +77,21 @@ function schedule() {
     const bg = SHOW_PHOTO_PANEL ? store.plan.background : null;
     const underlay = bg && bgImage ? () => drawBackground(ctx, dpr, store.view, bg, bgImage!) : undefined;
     drawGrid(ctx, w, h, dpr, store.view, gridMeters(store.plan.settings), colors, underlay);
-    drawObjects(ctx, dpr, store.view, store.plan, store.editor, objectColors);
-    if (shadeOn && shadeMap && shadeBitmap) {
-      const p = worldToScreen(store.view, shadeMap.x0, shadeMap.y0);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.globalAlpha = 0.5;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(shadeBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
-      ctx.globalAlpha = 1;
-    }
     if (lightOn && shadeMap && heatBitmap) {
       const p = worldToScreen(store.view, shadeMap.x0, shadeMap.y0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = 0.6;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(heatBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
+      ctx.globalAlpha = 1;
+    }
+    drawObjects(ctx, dpr, store.view, store.plan, store.editor, objectColors, lightOn);
+    if (shadeOn && shadeMap && shadeBitmap) {
+      const p = worldToScreen(store.view, shadeMap.x0, shadeMap.y0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 0.5;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(shadeBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
       ctx.globalAlpha = 1;
     }
   });

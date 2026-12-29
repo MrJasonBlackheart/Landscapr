@@ -1,5 +1,12 @@
 import type { Surface } from '../model/plan';
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import rockUrl from '../assets/textures/rock.jpg';
+import brickUrl from '../assets/textures/brick.jpg';
+import flagstoneUrl from '../assets/textures/flagstone.jpg';
+import turfUrl from '../assets/textures/turf.jpg';
+
+/** Poly Haven (CC0) photo textures, downscaled. The procedural texture shows until the photo loads. */
+const PHOTOS: Partial<Record<TextureKind, string>> = { rock: rockUrl, brick: brickUrl, flagstone: flagstoneUrl, turf: turfUrl };
 
 /** Meters covered by one texture tile. */
 export const TILE = 1.5;
@@ -253,6 +260,7 @@ function paint(kind: TextureKind): HTMLCanvasElement {
 }
 
 const cache = new Map<TextureKind, CanvasTexture>();
+const clones = new Map<TextureKind, CanvasTexture[]>();
 
 /** A tiling texture for `kind`; `repeat` is how many tiles span the mapped UV range. */
 export function surfaceTexture(kind: TextureKind, repeatX: number, repeatY: number): CanvasTexture {
@@ -263,13 +271,26 @@ export function surfaceTexture(kind: TextureKind, repeatX: number, repeatY: numb
     base.colorSpace = SRGBColorSpace;
     base.anisotropy = 8;
     cache.set(kind, base);
+    const url = PHOTOS[kind];
+    if (url) {
+      const img = new Image();
+      img.onload = () => {
+        if (cache.get(kind) !== base) return;
+        base!.image = img as unknown as HTMLCanvasElement;
+        base!.needsUpdate = true;
+        clones.get(kind)?.forEach((c) => (c.needsUpdate = true));
+      };
+      img.src = url;
+    }
   }
   const t = base.clone();
   t.repeat.set(repeatX, repeatY);
+  clones.set(kind, [...(clones.get(kind) ?? []), t]);
   return t;
 }
 
 export function disposeTextures(): void {
   cache.forEach((t) => t.dispose());
   cache.clear();
+  clones.clear();
 }
