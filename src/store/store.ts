@@ -5,7 +5,9 @@ export type Tool = 'select' | 'line';
 /** Transient editor state (not saved). */
 export interface EditorState {
   tool: Tool;
-  selectedId: string | null;
+  selectedIds: string[];
+  /** Select tool: bounding-box drag in world meters. */
+  marquee: { a: Pt; b: Pt } | null;
   /** Line tool: chain being drawn. */
   draft: { chain: string; first: Pt; last: Pt; count: number } | null;
   /** Snapped pointer position in world meters, for previews. */
@@ -18,7 +20,7 @@ const VERSION = 1;
 export interface Doc {
   plan: Plan;
   view: View;
-  /** True when no saved view existed (caller should center the origin). */
+  /** Every visit starts at 100% zoom with the origin centered (caller centers it). */
   freshView: boolean;
 }
 
@@ -29,7 +31,7 @@ export class Store {
   plan: Plan;
   view: View;
   freshView: boolean;
-  editor: EditorState = { tool: 'select', selectedId: null, draft: null, hover: null };
+  editor: EditorState = { tool: 'select', selectedIds: [], marquee: null, draft: null, hover: null };
   private listeners = new Set<Listener>();
   private saveTimer: number | undefined;
 
@@ -70,7 +72,7 @@ export class Store {
   flush(): void {
     clearTimeout(this.saveTimer);
     try {
-      localStorage.setItem(KEY, JSON.stringify({ version: VERSION, plan: this.plan, view: this.view }));
+      localStorage.setItem(KEY, JSON.stringify({ version: VERSION, plan: this.plan }));
     } catch {
       /* storage full or unavailable: keep working in memory */
     }
@@ -85,7 +87,7 @@ function load(): Doc {
     const d = JSON.parse(raw);
     // Future schema changes: migrate by d.version here.
     if (d.version !== VERSION) return fresh;
-    return { plan: { ...defaultPlan(), ...d.plan }, view: { ...defaultView(), ...d.view }, freshView: false };
+    return { plan: { ...defaultPlan(), ...d.plan }, view: defaultView(), freshView: true };
   } catch {
     return fresh;
   }

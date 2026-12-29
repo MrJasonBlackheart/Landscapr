@@ -9,6 +9,7 @@ import { drawObjects } from './canvas/draw';
 import { sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
 import { Button, Field, NumberInput, Panel, Segmented, Slider, Toggle } from './ui/components';
 import type { Tool } from './store/store';
+import type { LineObject } from './model/plan';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -82,7 +83,7 @@ const tool = Segmented<Tool>(
 const hint = document.createElement('p');
 hint.className = 'ui-hint';
 const hints: Record<Tool, string> = {
-  select: 'Click a line to edit it. Drag its ends to reshape.',
+  select: 'Click a line or drag a box to select. Shift adds to the selection. Drag the ends of a single line to reshape.',
   line: 'Click to place points. Click the last point or press Esc to finish. Click the first point to close a shape.',
 };
 
@@ -92,21 +93,17 @@ const style = Segmented(
     { value: 'dashed', label: 'Dashed' },
   ],
   'solid',
-  (v) => updateSelected({ dashed: v === 'dashed' }),
+  (v) => updateSelected((o) => (o.locked ? o : { ...o, dashed: v === 'dashed' })),
 );
 const styleField = Field('Style', style.el);
-const lock = Toggle('Locked', false, (v) => updateSelected({ locked: v }, true));
-const del = Button('Delete line', () => tools.deleteSelected(), { variant: 'danger' });
+const lock = Toggle('Locked', false, (v) => updateSelected((o) => ({ ...o, locked: v })));
+const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
 const linePanel = Panel('Line', styleField, lock.el, del);
+const panelTitle = linePanel.querySelector('.ui-panel__title')!;
 
-function updateSelected(patch: { dashed?: boolean; locked?: boolean }, allowLocked = false) {
-  const id = store.editor.selectedId;
-  store.setPlan({
-    ...store.plan,
-    objects: store.plan.objects.map((o) =>
-      o.id === id && (allowLocked || !o.locked) ? { ...o, ...patch } : o,
-    ),
-  });
+function updateSelected(fn: (o: LineObject) => LineObject) {
+  const ids = store.editor.selectedIds;
+  store.setPlan({ ...store.plan, objects: store.plan.objects.map((o) => (ids.includes(o.id) ? fn(o) : o)) });
 }
 
 ui.append(Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el)), Panel('Tool', tool.el, hint), linePanel);
@@ -123,13 +120,18 @@ function syncUi() {
   slider.set(zoomToSlider(view.zoom, DEFAULT_ZOOM), `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`);
   tool.set(editor.tool);
   hint.textContent = hints[editor.tool];
-  const sel = plan.objects.find((o) => o.id === editor.selectedId);
-  linePanel.hidden = !sel;
-  if (sel) {
-    style.set(sel.dashed ? 'dashed' : 'solid');
-    lock.set(sel.locked);
-    styleField.inert = sel.locked;
-    del.disabled = sel.locked;
+  const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
+  linePanel.hidden = !picked.length;
+  if (picked.length) {
+    const editable = picked.filter((o) => !o.locked);
+    const allLocked = !editable.length;
+    panelTitle.textContent = picked.length === 1 ? 'Line' : `${picked.length} lines`;
+    const dashed = new Set(editable.map((o) => o.dashed));
+    style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
+    lock.set(allLocked);
+    styleField.inert = allLocked;
+    del.disabled = allLocked;
+    del.textContent = editable.length > 1 ? `Delete ${editable.length} lines` : 'Delete';
   }
 }
 store.subscribe(syncUi);

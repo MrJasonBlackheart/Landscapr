@@ -15,6 +15,34 @@ export function distToSegment(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
+/** True if segment ab touches the axis-aligned rect spanned by corners p and q (Liang-Barsky). */
+export function segmentTouchesRect(a: Pt, b: Pt, p: Pt, q: Pt): boolean {
+  const x0 = Math.min(p.x, q.x);
+  const x1 = Math.max(p.x, q.x);
+  const y0 = Math.min(p.y, q.y);
+  const y1 = Math.max(p.y, q.y);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [pk, qk] of [
+    [-dx, a.x - x0],
+    [dx, x1 - a.x],
+    [-dy, a.y - y0],
+    [dy, y1 - a.y],
+  ]) {
+    if (pk === 0) {
+      if (qk < 0) return false;
+    } else {
+      const r = qk / pk;
+      if (pk < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
 const trim = (n: number): string => String(parseFloat(n.toFixed(2)));
 
 export const formatLength = (meters: number, unit: Unit): string =>

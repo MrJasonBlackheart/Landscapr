@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closedShapes, formatArea, formatLength, moveVertex, snap } from './geometry';
+import { closedShapes, formatArea, formatLength, moveVertex, segmentTouchesRect, snap } from './geometry';
 import type { LineObject } from './plan';
 
 const line = (id: string, a: [number, number], b: [number, number], chain = 'c', locked = false): LineObject => ({
@@ -18,6 +18,14 @@ describe('geometry', () => {
   it('snaps to the grid step', () => {
     expect(snap(2.6, 1)).toBe(3);
     expect(snap(-0.4, 0.5)).toBe(-0.5);
+  });
+
+  it('detects segments touching a selection box', () => {
+    const o = { x: 0, y: 0 };
+    const q = { x: 10, y: 10 };
+    expect(segmentTouchesRect({ x: 2, y: 2 }, { x: 3, y: 3 }, o, q)).toBe(true);
+    expect(segmentTouchesRect({ x: -5, y: 5 }, { x: 15, y: 5 }, q, o)).toBe(true);
+    expect(segmentTouchesRect({ x: -5, y: -5 }, { x: -1, y: 20 }, o, q)).toBe(false);
   });
 
   it('formats lengths and areas in the chosen unit', () => {

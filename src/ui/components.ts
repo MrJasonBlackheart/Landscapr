@@ -132,7 +132,7 @@ export interface SliderHandle {
   set(value: number, label: string): void;
 }
 
-/** Horizontal range slider (-1..1) with a value label and a center tick. */
+/** Horizontal range slider (-1..1) with a value label and a center tick; double-click resets to 0. */
 export function Slider(onInput: (v: number) => void, ariaLabel: string): SliderHandle {
   const el = document.createElement('div');
   el.className = 'ui-slider';
@@ -152,6 +152,10 @@ export function Slider(onInput: (v: number) => void, ariaLabel: string): SliderH
   track.append(tick, input);
   el.append(track, value);
   input.addEventListener('input', () => onInput(input.valueAsNumber / 1000));
+  // Double-click the track or label to return to the center (100%).
+  const reset = () => onInput(0);
+  input.addEventListener('dblclick', reset);
+  value.addEventListener('dblclick', reset);
   return {
     el,
     set(v, label) {

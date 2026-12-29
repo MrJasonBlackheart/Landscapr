@@ -1,4 +1,4 @@
-import { distToSegment, moveVertex, samePt, snapPt } from '../model/geometry';
+import { distToSegment, moveVertex, samePt, segmentTouchesRect, snapPt } from '../model/geometry';
 import { gridMeters, type LineObject, type Pt } from '../model/plan';
 import type { Store, Tool } from '../store/store';
 import { gridLevel, screenToWorld } from './viewport';
@@ -13,6 +13,7 @@ const isTyping = (t: EventTarget | null) =>
 /** Line + select tools, all locked to the visible grid. */
 export function attachTools(el: HTMLElement, store: Store, isPanning: () => boolean) {
   let dragFrom: Pt | null = null;
+  let marqueeBase: string[] | null = null;
 
   const lines = () => store.plan.objects;
   const setLines = (objects: LineObject[]) => store.setPlan({ ...store.plan, objects });
@@ -27,7 +28,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
 
   function setTool(tool: Tool) {
     el.dataset.tool = tool;
-    store.setEditor({ tool, draft: null, hover: null, selectedId: tool === 'line' ? null : store.editor.selectedId });
+    store.setEditor({ tool, draft: null, hover: null, selectedIds: tool === 'line' ? [] : store.editor.selectedIds, marquee: null });
   }
   const finishDraft = () => store.setEditor({ draft: null });
 
@@ -47,7 +48,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
 
   el.addEventListener('pointerdown', (e) => {
     if (isPanning() || e.button !== 0) return;
-    const { tool, draft, selectedId } = store.editor;
+    const { tool, draft, selectedIds } = store.editor;
 
     if (tool === 'line') {
       const p = snapAt(e);
@@ -63,9 +64,9 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
       return;
     }
 
-    const sel = lines().find((l) => l.id === selectedId);
     const w = worldAt(e);
     const tol = HIT_PX / store.view.zoom;
+    const sel = selectedIds.length === 1 ? lines().find((l) => l.id === selectedIds[0]) : undefined;
     if (sel && !sel.locked) {
       const end = [sel.a, sel.b].find((v) => Math.hypot(v.x - w.x, v.y - w.y) <= tol * 1.5);
       if (end) {
@@ -74,7 +75,22 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
         return;
       }
     }
-    store.setEditor({ selectedId: hitLine(w)?.id ?? null });
+    const hit = hitLine(w);
+    if (hit) {
+      const has = selectedIds.includes(hit.id);
+      const next = e.shiftKey
+        ? has
+          ? selectedIds.filter((id) => id !== hit.id)
+          : [...selectedIds, hit.id]
+        : has
+          ? selectedIds
+          : [hit.id];
+      store.setEditor({ selectedIds: next });
+      return;
+    }
+    marqueeBase = e.shiftKey ? selectedIds : [];
+    store.setEditor({ selectedIds: marqueeBase, marquee: { a: w, b: w } });
+    el.setPointerCapture(e.pointerId);
   });
 
   el.addEventListener('pointermove', (e) => {
@@ -88,6 +104,12 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
           dragFrom = to;
         }
       }
+    } else if (marqueeBase && store.editor.marquee) {
+      const base = marqueeBase;
+      const a = store.editor.marquee.a;
+      const b = worldAt(e);
+      const inside = lines().filter((l) => segmentTouchesRect(l.a, l.b, a, b)).map((l) => l.id);
+      store.setEditor({ marquee: { a, b }, selectedIds: [...new Set([...base, ...inside])] });
     } else if (store.editor.tool === 'line') {
       const p = snapAt(e);
       const h = store.editor.hover;
@@ -96,6 +118,10 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   });
   const release = () => {
     dragFrom = null;
+    if (marqueeBase) {
+      marqueeBase = null;
+      store.setEditor({ marquee: null });
+    }
   };
   el.addEventListener('pointerup', release);
   el.addEventListener('pointercancel', release);
@@ -104,10 +130,11 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   });
 
   function deleteSelected() {
-    const sel = lines().find((l) => l.id === store.editor.selectedId);
-    if (!sel || sel.locked) return;
-    setLines(lines().filter((l) => l.id !== sel.id));
-    store.setEditor({ selectedId: null });
+    const ids = store.editor.selectedIds;
+    const doomed = lines().filter((l) => ids.includes(l.id) && !l.locked);
+    if (!doomed.length) return;
+    setLines(lines().filter((l) => !doomed.includes(l)));
+    store.setEditor({ selectedIds: ids.filter((id) => !doomed.some((l) => l.id === id)) });
   }
 
   addEventListener('keydown', (e) => {
@@ -116,7 +143,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     else if (e.key === 'l') setTool('line');
     else if (e.key === 'Escape' || e.key === 'Enter') {
       if (store.editor.draft) finishDraft();
-      else store.setEditor({ selectedId: null });
+      else store.setEditor({ selectedIds: [] });
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       deleteSelected();

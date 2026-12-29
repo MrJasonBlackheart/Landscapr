@@ -31,7 +31,7 @@ export function drawObjects(
   const sp = (p: Pt) => worldToScreen(view, p.x, p.y);
 
   for (const l of lines) {
-    const selected = l.id === editor.selectedId;
+    const selected = editor.selectedIds.includes(l.id);
     const a = sp(l.a);
     const b = sp(l.b);
     ctx.strokeStyle = selected ? c.selection : c.object;
@@ -57,22 +57,34 @@ export function drawObjects(
     }
   }
 
-  const sel = lines.find((l) => l.id === editor.selectedId);
-  if (sel) {
-    for (const p of [sp(sel.a), sp(sel.b)]) {
-      ctx.fillStyle = '#fff';
-      ctx.strokeStyle = sel.locked ? c.object : c.selection;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.rect(p.x - 4, p.y - 4, 8, 8);
-      ctx.fill();
-      ctx.stroke();
+  const picked = lines.filter((l) => editor.selectedIds.includes(l.id));
+  for (const sel of picked) {
+    if (picked.length === 1) {
+      for (const p of [sp(sel.a), sp(sel.b)]) {
+        ctx.fillStyle = '#fff';
+        ctx.strokeStyle = sel.locked ? c.object : c.selection;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.rect(p.x - 4, p.y - 4, 8, 8);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
     if (sel.locked) {
       const a = sp(sel.a);
       const b = sp(sel.b);
       padlock(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2 + 14, c.object);
     }
+  }
+
+  if (editor.marquee) {
+    const a = sp(editor.marquee.a);
+    const b = sp(editor.marquee.b);
+    ctx.fillStyle = c.selection + '1a';
+    ctx.strokeStyle = c.selection;
+    ctx.lineWidth = 1;
+    ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    ctx.strokeRect(a.x + 0.5, a.y + 0.5, b.x - a.x, b.y - a.y);
   }
 
   if (editor.tool === 'line' && editor.hover) {
