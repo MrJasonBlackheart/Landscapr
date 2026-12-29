@@ -1,4 +1,5 @@
 import './components.css';
+import './controls.css';
 
 /** Small DOM component helpers. Styling lives in components.css and only uses tokens. */
 
@@ -89,4 +90,73 @@ export function Segmented<T extends string>(
   }
   set(value);
   return { el, set };
+}
+
+export interface ButtonOptions {
+  variant?: 'default' | 'danger';
+}
+
+export function Button(label: string, onClick: () => void, opts: ButtonOptions = {}): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `ui-button ui-button--${opts.variant ?? 'default'}`;
+  b.textContent = label;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+export interface ToggleHandle {
+  el: HTMLButtonElement;
+  set(checked: boolean): void;
+}
+
+/** Switch with a label on the left. */
+export function Toggle(label: string, checked: boolean, onChange: (v: boolean) => void): ToggleHandle {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.role = 'switch';
+  el.className = 'ui-toggle';
+  el.innerHTML = `<span>${label}</span><i></i>`;
+  const set = (v: boolean) => el.setAttribute('aria-checked', String(v));
+  set(checked);
+  el.addEventListener('click', () => {
+    const v = el.getAttribute('aria-checked') !== 'true';
+    set(v);
+    onChange(v);
+  });
+  return { el, set };
+}
+
+export interface SliderHandle {
+  el: HTMLElement;
+  set(value: number, label: string): void;
+}
+
+/** Horizontal range slider (-1..1) with a value label and a center tick. */
+export function Slider(onInput: (v: number) => void, ariaLabel: string): SliderHandle {
+  const el = document.createElement('div');
+  el.className = 'ui-slider';
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.min = '-1000';
+  input.max = '1000';
+  input.step = '1';
+  input.value = '0';
+  input.setAttribute('aria-label', ariaLabel);
+  const tick = document.createElement('span');
+  tick.className = 'ui-slider__tick';
+  const value = document.createElement('span');
+  value.className = 'ui-slider__value';
+  const track = document.createElement('div');
+  track.className = 'ui-slider__track';
+  track.append(tick, input);
+  el.append(track, value);
+  input.addEventListener('input', () => onInput(input.valueAsNumber / 1000));
+  return {
+    el,
+    set(v, label) {
+      input.value = String(Math.round(v * 1000));
+      value.textContent = label;
+    },
+  };
 }

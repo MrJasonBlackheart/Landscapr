@@ -1,4 +1,16 @@
-import { defaultPlan, defaultView, type Plan, type View } from '../model/plan';
+import { defaultPlan, defaultView, type Plan, type Pt, type View } from '../model/plan';
+
+export type Tool = 'select' | 'line';
+
+/** Transient editor state (not saved). */
+export interface EditorState {
+  tool: Tool;
+  selectedId: string | null;
+  /** Line tool: chain being drawn. */
+  draft: { chain: string; first: Pt; last: Pt; count: number } | null;
+  /** Snapped pointer position in world meters, for previews. */
+  hover: Pt | null;
+}
 
 const KEY = 'landscapr:doc';
 const VERSION = 1;
@@ -17,6 +29,7 @@ export class Store {
   plan: Plan;
   view: View;
   freshView: boolean;
+  editor: EditorState = { tool: 'select', selectedId: null, draft: null, hover: null };
   private listeners = new Set<Listener>();
   private saveTimer: number | undefined;
 
@@ -41,6 +54,11 @@ export class Store {
   setView(view: View): void {
     this.view = view;
     this.changed();
+  }
+
+  setEditor(patch: Partial<EditorState>): void {
+    this.editor = { ...this.editor, ...patch };
+    this.listeners.forEach((l) => l());
   }
 
   private changed(): void {

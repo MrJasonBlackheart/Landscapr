@@ -25,6 +25,21 @@ export function zoomAt(v: View, sx: number, sy: number, newZoom: number): View {
 
 export const panBy = (v: View, dx: number, dy: number): View => ({ ...v, x: v.x + dx, y: v.y + dy });
 
+// Slider covers 1%..10000% on a log scale, so 100% sits exactly in the middle.
+const SLIDER_DECADES = 2;
+
+/** Zoom -> slider position in [-1, 1] (clamped; zoom beyond the range pins the thumb). */
+export function zoomToSlider(zoom: number, defaultZoom: number): number {
+  const t = Math.log10(zoom / defaultZoom) / SLIDER_DECADES;
+  return Math.min(1, Math.max(-1, t));
+}
+
+/** Slider position in [-1, 1] -> zoom. Snaps to exactly 100% near the middle. */
+export function sliderToZoom(t: number, defaultZoom: number): number {
+  if (Math.abs(t) < 0.01) return defaultZoom;
+  return defaultZoom * Math.pow(10, t * SLIDER_DECADES);
+}
+
 export interface GridLevel {
   /** Minor line spacing in meters. */
   step: number;

@@ -9,8 +9,9 @@ Live: https://mrjasonblackheart.github.io/Landscapr/ (redeploys on every push to
 
 ## Controls
 - Pan: hold **Space** and drag.
-- Zoom: trackpad pinch (zooms at the cursor). Two-finger scroll pans.
+- Zoom: trackpad pinch (zooms at the cursor) or the bottom slider (log scale, middle = 100%). Two-finger scroll pans.
 - Grid panel: unit and real-world size of one square.
+- Tools (`V` select, `L` line): lines snap to the grid and show lengths. Click points to chain segments; click the last point or press Esc to finish; clicking the first point closes a shape and shows its area. Select a line to switch solid/dashed, lock it, or delete it (Delete key). Drag a selected line's end to reshape (shared corners move together). Locked lines can't be edited, reshaped or deleted.
 
 ## Architecture
 Vite + TypeScript, Canvas 2D (no framework).
@@ -21,4 +22,4 @@ Vite + TypeScript, Canvas 2D (no framework).
 
 ## Design system
 - Tokens: `src/styles/tokens.css` (CSS variables for color, spacing, type, radius, shadow, motion). Change the look there only; canvas colors are read from these tokens.
-- Components: `src/ui/components.ts` + `components.css`: `Panel`, `Field`, `NumberInput`, `Segmented`. Add new ones there using tokens only.
+- Components: `src/ui/components.ts` + `components.css`: `Panel`, `Field`, `NumberInput`, `Segmented`, `Slider`, `Button`, `Toggle`. Add new ones there using tokens only.

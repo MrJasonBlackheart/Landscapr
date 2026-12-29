@@ -12,6 +12,11 @@
   --color-focus: #2f7d4f55;
   --color-grid-minor: #e3e7e1;
   --color-grid-major: #c5ccc3;
+  --color-object: #1d2a22;
+  --color-selection: #2f7d4f;
+  --color-danger: #b3382c;
+  --color-danger-border: #e8c4bf;
+  --color-danger-bg: #fbeeec;
 
   /* spacing */
   --space-1: 4px;

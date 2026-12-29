@@ -19,11 +19,26 @@ export interface PlanSettings {
   gridSize: number;
 }
 
-/** Reserved for Steps 2-3: each object has a discriminating `type`. */
-export interface PlanObject {
-  id: string;
-  type: string;
+export interface Pt {
+  x: number;
+  y: number;
 }
+
+/** A straight segment between two grid-snapped points (meters). */
+export interface LineObject {
+  id: string;
+  type: 'line';
+  a: Pt;
+  b: Pt;
+  dashed: boolean;
+  /** Locked lines can't be edited, moved or deleted. */
+  locked: boolean;
+  /** Lines drawn in one click-sequence share a chain; a closed chain is a shape with an area. */
+  chain: string;
+}
+
+/** Step 3 adds shapes/labels to this union. */
+export type PlanObject = LineObject;
 
 export interface Plan {
   settings: PlanSettings;
@@ -44,5 +59,8 @@ export const defaultPlan = (): Plan => ({
   objects: [],
 });
 
-/** Start with 1 ft squares at ~24px, origin near the viewport center (set on first load). */
-export const defaultView = (): View => ({ x: 0, y: 0, zoom: 24 / UNITS.ft.meters });
+/** 100% zoom: 24px per foot. Everything else is relative to this. */
+export const DEFAULT_ZOOM = 24 / UNITS.ft.meters;
+
+/** Origin is centered on the viewport on first load (set by main). */
+export const defaultView = (): View => ({ x: 0, y: 0, zoom: DEFAULT_ZOOM });

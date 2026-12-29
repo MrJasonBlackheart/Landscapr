@@ -2,10 +2,10 @@ import type { Store } from '../store/store';
 import { panBy, zoomAt } from './viewport';
 
 const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.matches('input, select, textarea') || t.isContentEditable);
+  t instanceof HTMLElement && (t.matches('textarea, select, input:not([type=range])') || t.isContentEditable);
 
 /** Wires pan (Space+drag), pinch zoom (ctrl+wheel / Safari gestures) and scroll-to-pan. */
-export function attachInput(el: HTMLElement, store: Store): void {
+export function attachInput(el: HTMLElement, store: Store): { isPanning: () => boolean } {
   let space = false;
   let dragging = false;
   let last = { x: 0, y: 0 };
@@ -21,11 +21,14 @@ export function attachInput(el: HTMLElement, store: Store): void {
   addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || isTyping(e.target)) return;
     e.preventDefault();
+    // Drop focus from buttons/sliders so releasing Space can't click them.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     space = true;
     cursor();
   });
   addEventListener('keyup', (e) => {
     if (e.code !== 'Space') return;
+    e.preventDefault();
     space = false;
     cursor();
   });
@@ -86,4 +89,5 @@ export function attachInput(el: HTMLElement, store: Store): void {
     store.setView(zoomAt(store.view, p.x, p.y, startZoom * e.scale));
   });
   g('gestureend', () => {});
+  return { isPanning: () => space || dragging };
 }
