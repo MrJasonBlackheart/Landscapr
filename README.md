@@ -4,9 +4,6 @@ Landscaping planner: a grid canvas now, drawing/shapes next, then a 360° walkth
 
 Live: https://mrjasonblackheart.github.io/Landscapr/ (redeploys on every push to `main`)
 
-## UI principle
-Minimal UI only: no instructional or explanatory text in the interface unless asked for. Example of what not to do: a "Click to select, drag a box..." hint paragraph under the Tool panel (removed). Put usage docs here instead.
-
 ## Develop
 `npm install`, then `npm run dev` / `npm test` / `npm run build`.
 
