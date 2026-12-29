@@ -107,7 +107,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   let clipboard: PlanObject[] = [];
   let pasteCount = 0;
   addEventListener('keydown', (e) => {
-    if (!e.metaKey || isTyping(e.target)) return;
+    if (el.hidden || !e.metaKey || isTyping(e.target)) return;
     if (e.key === 'c') {
       const picked = objects().filter((o) => store.editor.selectedIds.includes(o.id));
       if (!picked.length) return;
@@ -281,7 +281,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   }
 
   addEventListener('keydown', (e) => {
-    if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (el.hidden || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'v') setTool('select');
     else if (e.key === 'l') setTool('line');
     else if (e.key === 'Escape' || e.key === 'Enter') {

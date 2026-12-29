@@ -162,6 +162,7 @@ export function placeShape(preset: Preset, at: Pt, step: number, id: string): Sh
     h,
     label: preset.named ? preset.label : '',
     surface: preset.surface,
+    height: preset.height * UNITS.ft.meters,
     locked: false,
   };
 }

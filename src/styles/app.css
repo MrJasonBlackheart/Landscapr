@@ -15,7 +15,8 @@ body,
   color: var(--color-text);
   background: var(--color-bg);
 }
-#canvas {
+#canvas,
+#canvas3d {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -52,4 +53,18 @@ body,
 
 #canvas[data-tool='bgmove'] {
   cursor: move;
+}
+
+#canvas3d {
+  cursor: grab;
+}
+#canvas3d:active {
+  cursor: grabbing;
+}
+#mode {
+  position: absolute;
+  top: var(--space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 120px;
 }

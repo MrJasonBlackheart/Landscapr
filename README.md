@@ -32,3 +32,13 @@ Vite + TypeScript, Canvas 2D (no framework).
 - Projects are saved automatically in this browser; switch, create, rename or delete them in the Project panel.
 - **Copy share link** puts a snapshot of the project in the URL; opening it adds a copy to the recipient's projects. It is not live collaboration (that needs a backend).
 - The padlock next to the tools toggles snap-to-grid; unlocked = free-form drawing (line ends still join existing ends).
+
+## 3D walkthrough
+
+The **2D / 3D** toggle (top center) switches between planning and a first-person walkthrough of the current plan.
+
+- **Move:** `W A S D` or arrow keys (hold `Shift` to run); two-finger scroll also moves. **Look:** click and drag.
+- **Exit:** `Esc` or the toggle. The scene is a snapshot taken when you enter 3D.
+- Each shape has an editable **3D height** (depth for water) in the Selection panel; the **House** preset adds a building.
+- Surfaces use procedural textures (`src/view3d/textures.ts`); trees and shrubs are generated plants. Scene code is in `src/view3d/walk.ts` and is lazy-loaded, so 2D stays light.
+- Share links include heights, so the walkthrough works for recipients.

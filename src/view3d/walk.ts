@@ -1,0 +1,354 @@
+import {
+  AmbientLight,
+  BackSide,
+  BoxGeometry,
+  CircleGeometry,
+  Color,
+  CylinderGeometry,
+  DirectionalLight,
+  Float32BufferAttribute,
+  Fog,
+  Group,
+  HemisphereLight,
+  IcosahedronGeometry,
+  Material,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+  PCFSoftShadowMap,
+  PerspectiveCamera,
+  Scene,
+  Shape,
+  ShapeGeometry,
+  SphereGeometry,
+  ACESFilmicToneMapping,
+  Texture,
+  WebGLRenderer,
+  Path,
+  Vector2,
+  type BufferGeometry,
+} from 'three';
+import { heightOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
+import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
+
+const EYE = 1.7;
+const WALK = 2.5;
+const RUN = 6;
+const SKY_TOP = new Color('#7fb4e8');
+const SKY_HORIZON = new Color('#dcecf7');
+
+export interface Walk {
+  stop(): void;
+}
+
+const hash = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+const seeded = (seed: number) => {
+  let s = seed || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+};
+
+function surfaceMaterial(kind: TextureKind, rx: number, ry: number, color = '#ffffff', bump = 0.4): MeshStandardMaterial {
+  const map = surfaceTexture(kind, rx, ry);
+  return new MeshStandardMaterial({ map, bumpMap: map, bumpScale: bump, color, roughness: 0.95, metalness: 0 });
+}
+
+const flat = (color: string, roughness = 0.9) => new MeshStandardMaterial({ color, roughness, metalness: 0 });
+
+function ellipsePoints(cx: number, cz: number, rx: number, rz: number, n = 48): Pt[] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return { x: cx + Math.cos(a) * rx, y: cz + Math.sin(a) * rz };
+  });
+}
+
+function skyDome(): Mesh {
+  const geo = new SphereGeometry(400, 24, 16);
+  const pos = geo.attributes.position;
+  const colors: number[] = [];
+  const c = new Color();
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.max(0, Math.min(1, pos.getY(i) / 300));
+    c.copy(SKY_HORIZON).lerp(SKY_TOP, Math.pow(t, 0.6));
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  return new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
+}
+
+function buildGround(ponds: ShapeObject[]): Mesh {
+  const R = 300;
+  const shape = new Shape([new Vector2(-R, -R), new Vector2(R, -R), new Vector2(R, R), new Vector2(-R, R)]);
+  for (const p of ponds) {
+    // Shape space is (x, -z) after the rotation below.
+    const pts = ellipsePoints(p.x + p.w / 2, -(p.y + p.h / 2), p.w / 2, p.h / 2);
+    shape.holes.push(new Path(pts.map((q) => new Vector2(q.x, q.y))));
+  }
+  const geo = new ShapeGeometry(shape);
+  geo.rotateX(-Math.PI / 2);
+  const mat = surfaceMaterial('ground', 1 / TILE, 1 / TILE, '#ffffff', 0.6);
+  const mesh = new Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function buildBox(s: ShapeObject): Mesh {
+  const hgt = heightOf(s);
+  const top = s.surface === 'siding' ? flat('#6c6f74', 0.8) : surfaceMaterial(s.surface as TextureKind, s.w / TILE, s.h / TILE);
+  const side =
+    s.surface === 'siding'
+      ? surfaceMaterial('siding', s.w / 4, hgt / 1, '#ffffff', 0.15)
+      : flat(s.surface === 'wood' ? '#8f6a47' : s.surface === 'paving' ? '#8d9094' : '#6b6558');
+  const mesh = new Mesh(new BoxGeometry(s.w, hgt, s.h), [side, side, top, side, side, side]);
+  mesh.position.set(s.x + s.w / 2, hgt / 2, s.y + s.h / 2);
+  mesh.castShadow = s.surface === 'siding' || hgt > 0.8;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function buildDisc(s: ShapeObject): Mesh {
+  const hgt = heightOf(s);
+  const top = surfaceMaterial(s.surface as TextureKind, s.w / TILE, s.h / TILE);
+  const side = flat('#6b6558');
+  const geo = new CylinderGeometry(1, 1, hgt, 48);
+  const mesh = new Mesh(geo, [side, top, side]);
+  mesh.scale.set(s.w / 2, 1, s.h / 2);
+  mesh.position.set(s.x + s.w / 2, hgt / 2, s.y + s.h / 2);
+  mesh.receiveShadow = true;
+  mesh.castShadow = hgt > 0.8;
+  return mesh;
+}
+
+function buildPond(s: ShapeObject): Group {
+  const depth = Math.max(0.2, heightOf(s));
+  const g = new Group();
+  const cx = s.x + s.w / 2;
+  const cz = s.y + s.h / 2;
+  const wall = new Mesh(new CylinderGeometry(1, 1, depth, 48, 1, true), new MeshStandardMaterial({ color: '#4a3b2c', roughness: 1, side: BackSide }));
+  wall.scale.set(s.w / 2, 1, s.h / 2);
+  wall.position.set(cx, -depth / 2, cz);
+  const floor = new Mesh(new CircleGeometry(1, 48), flat('#3a3128', 1));
+  floor.rotation.x = -Math.PI / 2;
+  floor.scale.set(s.w / 2, s.h / 2, 1);
+  floor.position.set(cx, -depth, cz);
+  const water = new Mesh(
+    new CircleGeometry(1, 48),
+    new MeshStandardMaterial({ color: '#3f86ad', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.78 }),
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.scale.set(s.w / 2, s.h / 2, 1);
+  water.position.set(cx, -Math.min(0.12, depth * 0.4), cz);
+  water.receiveShadow = true;
+  g.add(wall, floor, water);
+  return g;
+}
+
+function buildPlant(s: ShapeObject): Group {
+  const g = new Group();
+  const total = heightOf(s);
+  const cx = s.x + s.w / 2;
+  const cz = s.y + s.h / 2;
+  const canopyH = Math.min(total, Math.max(s.w, s.h) * 0.9);
+  const trunkH = Math.max(0, total - canopyH);
+  const rnd = seeded(hash(s.id));
+  if (trunkH > 0.2) {
+    const r = Math.min(0.35, Math.max(0.07, Math.min(s.w, s.h) * 0.035));
+    const trunk = new Mesh(new CylinderGeometry(r * 0.7, r, trunkH + canopyH * 0.15, 10), surfaceMaterial('bark', 1, Math.max(1, trunkH / TILE), '#ffffff', 0.5));
+    trunk.position.set(cx, (trunkH + canopyH * 0.15) / 2, cz);
+    trunk.castShadow = true;
+    g.add(trunk);
+  }
+  const blobs = trunkH > 0.2 ? 11 : 6;
+  const tones = ['#ffffff', '#e4f2d8', '#c9e2bb'];
+  for (let i = 0; i < blobs; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd());
+    const bx = cx + Math.cos(a) * d * (s.w / 2) * 0.55;
+    const bz = cz + Math.sin(a) * d * (s.h / 2) * 0.55;
+    const by = trunkH + canopyH * (0.3 + rnd() * 0.45);
+    const mat = surfaceMaterial('leaf', 2, 2, tones[i % tones.length], 0.8);
+    const blob = new Mesh(new IcosahedronGeometry(1, 2), mat);
+    blob.scale.set(s.w * (0.28 + rnd() * 0.1), canopyH * (0.3 + rnd() * 0.08), s.h * (0.28 + rnd() * 0.1));
+    blob.position.set(bx, Math.max(by, blob.scale.y * 0.8), bz);
+    blob.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    blob.castShadow = true;
+    blob.receiveShadow = true;
+    g.add(blob);
+  }
+  return g;
+}
+
+function buildLine(l: LineObject): Group {
+  const g = new Group();
+  const dx = l.b.x - l.a.x;
+  const dz = l.b.y - l.a.y;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-6) return g;
+  const mat = flat('#2c3a31', 0.8);
+  const angle = -Math.atan2(dz, dx);
+  const seg = l.dashed ? 0.35 : len;
+  const gap = l.dashed ? 0.25 : 0;
+  for (let t = 0; t < len; t += seg + gap) {
+    const sl = Math.min(seg, len - t);
+    const m = new Mesh(new BoxGeometry(sl, 0.02, 0.07), mat);
+    const mid = t + sl / 2;
+    m.position.set(l.a.x + (dx / len) * mid, 0.04, l.a.y + (dz / len) * mid);
+    m.rotation.y = angle;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
+/** Builds a first-person walkthrough of `plan` on `canvas`, starting at `start` (plan meters). */
+export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Walk {
+  const renderer = new WebGLRenderer({ canvas, antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.95;
+
+  const scene = new Scene();
+  scene.fog = new Fog(SKY_HORIZON.getHex(), 60, 260);
+  scene.add(skyDome());
+  scene.add(new HemisphereLight(0xdcecff, 0x6b7a5a, 1.1), new AmbientLight(0xffffff, 0.25));
+  const sun = new DirectionalLight(0xfff1d6, 2.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  const cam = sun.shadow.camera;
+  cam.left = cam.bottom = -45;
+  cam.right = cam.top = 45;
+  cam.near = 1;
+  cam.far = 200;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target);
+
+  const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
+  const ponds = shapes.filter((s) => s.surface === 'water' && s.kind === 'ellipse');
+  scene.add(buildGround(ponds));
+  for (const s of shapes) {
+    const water = s.surface === 'water' && s.kind === 'ellipse';
+    if (water) scene.add(buildPond(s));
+    else if (s.surface === 'foliage' && s.kind === 'ellipse') scene.add(buildPlant(s));
+    else scene.add(s.kind === 'rect' ? buildBox(s) : buildDisc(s));
+  }
+  for (const o of plan.objects) if (o.type === 'line') scene.add(buildLine(o));
+
+  const camera = new PerspectiveCamera(70, 1, 0.1, 700);
+  const pos = { x: start.x, z: start.y };
+  let yaw = 0;
+  let pitch = 0;
+
+  const resize = () => {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  resize();
+
+  const forward = () => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
+  const move = (f: number, s: number) => {
+    const d = forward();
+    pos.x += d.x * f + Math.cos(yaw) * s;
+    pos.z += d.z * f - Math.sin(yaw) * s;
+  };
+
+  const keys = new Set<string>();
+  const onKey = (e: KeyboardEvent, down: boolean) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
+      e.preventDefault();
+      if (down) keys.add(k);
+      else keys.delete(k);
+    }
+  };
+  const kd = (e: KeyboardEvent) => onKey(e, true);
+  const ku = (e: KeyboardEvent) => onKey(e, false);
+  const blur = () => keys.clear();
+  addEventListener('keydown', kd);
+  addEventListener('keyup', ku);
+  addEventListener('blur', blur);
+
+  let drag: { x: number; y: number } | null = null;
+  const down = (e: PointerEvent) => {
+    drag = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+  };
+  const moveP = (e: PointerEvent) => {
+    if (!drag) return;
+    yaw -= (e.clientX - drag.x) * 0.005;
+    pitch = Math.max(-1.4, Math.min(1.4, pitch - (e.clientY - drag.y) * 0.005));
+    drag = { x: e.clientX, y: e.clientY };
+  };
+  const up = () => (drag = null);
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    if (e.ctrlKey) return;
+    move(-e.deltaY * 0.02, e.deltaX * 0.02);
+  };
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', moveP);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', wheel, { passive: false });
+
+  let raf = 0;
+  let last = performance.now();
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const speed = keys.has('shift') ? RUN : WALK;
+    const f = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+    const s = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+    if (f || s) move(f * speed * dt, s * speed * dt);
+    camera.position.set(pos.x, EYE, pos.z);
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    sun.target.position.set(pos.x, 0, pos.z);
+    sun.position.set(pos.x + 30, 50, pos.z + 20);
+    renderer.render(scene, camera);
+  };
+  raf = requestAnimationFrame(frame);
+
+  return {
+    stop() {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      removeEventListener('keydown', kd);
+      removeEventListener('keyup', ku);
+      removeEventListener('blur', blur);
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', moveP);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
+      canvas.removeEventListener('wheel', wheel);
+      scene.traverse((o: Object3D) => {
+        const m = o as Mesh;
+        (m.geometry as BufferGeometry | undefined)?.dispose();
+        const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+        for (const mat of mats as Material[]) {
+          const t = mat as MeshStandardMaterial;
+          (t.map as Texture | null)?.dispose();
+          mat.dispose();
+        }
+      });
+      disposeTextures();
+      renderer.dispose();
+    },
+  };
+}

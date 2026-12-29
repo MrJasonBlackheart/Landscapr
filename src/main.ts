@@ -1,13 +1,13 @@
 import './styles/tokens.css';
 import './styles/app.css';
-import { DEFAULT_ZOOM, PRESETS, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
+import { DEFAULT_ZOOM, heightOf, PRESETS, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
 import { calibrateBackground, dist } from './model/geometry';
 import { Store, type Tool } from './store/store';
 import { drawGrid, type GridColors } from './canvas/grid';
 import { attachInput } from './canvas/input';
 import { attachTools } from './canvas/tools';
 import { drawBackground, drawObjects } from './canvas/draw';
-import { sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
+import { screenToWorld, sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
 import { makeShareLink, readShareLink } from './store/share';
 import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput } from './ui/components';
@@ -15,6 +15,8 @@ import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
+const canvas3d = document.getElementById('canvas3d') as HTMLCanvasElement;
+const modeUi = document.getElementById('mode') as HTMLElement;
 const zoomUi = document.getElementById('zoom') as HTMLElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 
@@ -180,11 +182,13 @@ const setDim = (key: 'w' | 'h') => (v: number) =>
   });
 const width = NumberInput(1, setDim('w'), { min: 0 });
 const height = NumberInput(1, setDim('h'), { min: 0 });
+const height3d = NumberInput(1, (v) => edit((o) => (o.type === 'shape' ? { ...o, height: Math.max(0.01, v * unitM()) } : o)), { min: 0 });
+const height3dField = Field('3D height', height3d.el);
 const dims = document.createElement('div');
 dims.className = 'ui-row';
 dims.append(Field('Width', width.el), Field('Height', height.el));
 const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
-const selPanel = Panel('Selection', labelField, surfaceField, dims, styleField, del);
+const selPanel = Panel('Selection', labelField, surfaceField, dims, height3dField, styleField, del);
 const selTitle = selPanel.querySelector('.ui-panel__title')!;
 addEventListener('landscapr:edit-label', () => label.el.focus());
 
@@ -300,17 +304,19 @@ function syncUi() {
     const lines = picked.filter((o) => o.type === 'line');
     const one = picked.length === 1 && picked[0].type === 'shape' ? (picked[0] as ShapeObject) : null;
     selTitle.textContent = one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
-    labelField.hidden = surfaceField.hidden = dims.hidden = !one;
+    labelField.hidden = surfaceField.hidden = dims.hidden = height3dField.hidden = !one;
     styleField.hidden = !lines.length;
     if (one) {
       label.set(one.label);
       surface.set(one.surface);
       width.set(Math.round((one.w / unitM()) * 100) / 100);
       height.set(Math.round((one.h / unitM()) * 100) / 100);
+      height3d.set(Math.round((heightOf(one) / unitM()) * 100) / 100);
+      height3dField.firstElementChild!.textContent = one.surface === 'water' ? 'Depth' : '3D height';
     }
     const dashed = new Set(lines.filter((o) => !o.locked).map((o) => o.type === 'line' && o.dashed));
     style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
-    for (const f of [labelField, surfaceField, dims, styleField]) f.inert = allLocked;
+    for (const f of [labelField, surfaceField, dims, height3dField, styleField]) f.inert = allLocked;
     del.disabled = allLocked;
     del.textContent = editable.length > 1 ? `Delete ${editable.length} items` : 'Delete';
   }
@@ -337,4 +343,38 @@ readShareLink().then((shared) => {
   if (!shared) return;
   history.replaceState(null, '', location.pathname);
   switchTo(() => store.create(shared.name, shared.plan));
+});
+
+// 2D / 3D walkthrough toggle. The 3D code (three.js) loads only when first used.
+let walk: { stop(): void } | null = null;
+const mode = Segmented<'2d' | '3d'>(
+  [
+    { value: '2d', label: '2D' },
+    { value: '3d', label: '3D' },
+  ],
+  '2d',
+  (m) => setMode(m),
+);
+modeUi.append(mode.el);
+let modeToken = 0;
+async function setMode(m: '2d' | '3d') {
+  const token = ++modeToken;
+  mode.set(m);
+  if (m === '3d') {
+    const { startWalk } = await import('./view3d/walk');
+    if (token !== modeToken) return;
+    store.flush();
+    canvas.hidden = ui.hidden = zoomUi.hidden = true;
+    canvas3d.hidden = false;
+    walk = startWalk(canvas3d, store.plan, screenToWorld(store.view, w / 2, h / 2));
+  } else {
+    walk?.stop();
+    walk = null;
+    canvas3d.hidden = true;
+    canvas.hidden = ui.hidden = zoomUi.hidden = false;
+    schedule();
+  }
+}
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && walk) setMode('2d');
 });

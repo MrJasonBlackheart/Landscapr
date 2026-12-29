@@ -39,7 +39,7 @@ export interface LineObject {
   chain: string;
 }
 
-export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage';
+export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage' | 'siding';
 
 export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'plain', label: 'Plain' },
@@ -51,6 +51,7 @@ export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'turf', label: 'Turf' },
   { value: 'water', label: 'Water' },
   { value: 'foliage', label: 'Foliage' },
+  { value: 'siding', label: 'Siding' },
 ];
 
 /** A rectangle or ellipse filling the box with top-left (x, y), grid-snapped (meters). */
@@ -64,6 +65,8 @@ export interface ShapeObject {
   h: number;
   label: string;
   surface: Surface;
+  /** 3D height in meters (depth for water). Missing on older saves: see `heightOf`. */
+  height?: number;
   locked: boolean;
 }
 
@@ -77,21 +80,31 @@ export interface Preset {
   surface: Surface;
   w: number;
   h: number;
+  /** 3D height in feet (depth for water). */
+  height: number;
   named: boolean;
 }
 
 export const PRESETS: Preset[] = [
-  { id: 'rect', label: 'Rectangle', kind: 'rect', surface: 'plain', w: 6, h: 4, named: false },
-  { id: 'circle', label: 'Circle', kind: 'ellipse', surface: 'plain', w: 6, h: 6, named: false },
-  { id: 'bed', label: 'Bed', kind: 'rect', surface: 'mulch', w: 8, h: 4, named: true },
-  { id: 'lawn', label: 'Lawn', kind: 'rect', surface: 'turf', w: 20, h: 15, named: true },
-  { id: 'patio', label: 'Patio', kind: 'rect', surface: 'paving', w: 12, h: 10, named: true },
-  { id: 'deck', label: 'Deck', kind: 'rect', surface: 'wood', w: 12, h: 10, named: true },
-  { id: 'path', label: 'Path', kind: 'rect', surface: 'gravel', w: 10, h: 3, named: true },
-  { id: 'tree', label: 'Tree', kind: 'ellipse', surface: 'foliage', w: 15, h: 15, named: true },
-  { id: 'shrub', label: 'Shrub', kind: 'ellipse', surface: 'foliage', w: 4, h: 4, named: true },
-  { id: 'pond', label: 'Pond', kind: 'ellipse', surface: 'water', w: 8, h: 6, named: true },
+  { id: 'rect', label: 'Rectangle', kind: 'rect', surface: 'plain', w: 6, h: 4, height: 1, named: false },
+  { id: 'circle', label: 'Circle', kind: 'ellipse', surface: 'plain', w: 6, h: 6, height: 1, named: false },
+  { id: 'bed', label: 'Bed', kind: 'rect', surface: 'mulch', w: 8, h: 4, height: 0.5, named: true },
+  { id: 'lawn', label: 'Lawn', kind: 'rect', surface: 'turf', w: 20, h: 15, height: 0.1, named: true },
+  { id: 'patio', label: 'Patio', kind: 'rect', surface: 'paving', w: 12, h: 10, height: 0.3, named: true },
+  { id: 'deck', label: 'Deck', kind: 'rect', surface: 'wood', w: 12, h: 10, height: 1.5, named: true },
+  { id: 'path', label: 'Path', kind: 'rect', surface: 'gravel', w: 10, h: 3, height: 0.1, named: true },
+  { id: 'tree', label: 'Tree', kind: 'ellipse', surface: 'foliage', w: 15, h: 15, height: 25, named: true },
+  { id: 'shrub', label: 'Shrub', kind: 'ellipse', surface: 'foliage', w: 4, h: 4, height: 3, named: true },
+  { id: 'house', label: 'House', kind: 'rect', surface: 'siding', w: 30, h: 20, height: 10, named: true },
+  { id: 'pond', label: 'Pond', kind: 'ellipse', surface: 'water', w: 8, h: 6, height: 2, named: true },
 ];
+
+const DEFAULT_HEIGHT_FT: Record<Surface, number> = {
+  plain: 1, mulch: 0.5, soil: 0.3, gravel: 0.1, paving: 0.3, wood: 1.5, turf: 0.1, water: 2, foliage: 8, siding: 10,
+};
+
+/** 3D height in meters, falling back to a per-surface default for shapes saved before heights existed. */
+export const heightOf = (s: ShapeObject): number => s.height ?? DEFAULT_HEIGHT_FT[s.surface] * UNITS.ft.meters;
 
 /** Optional photo under the grid for tracing. The image itself lives in IndexedDB. */
 export interface Background {
