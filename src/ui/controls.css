@@ -165,3 +165,10 @@
   flex: 1;
   min-width: 0;
 }
+.ui-panel__corner {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  width: 28px;
+  height: 28px;
+}

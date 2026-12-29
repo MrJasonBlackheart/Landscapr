@@ -94,6 +94,37 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     el.setPointerCapture(e.pointerId);
   }
 
+  function cloneObjects(src: PlanObject[], dx = 0, dy = 0): PlanObject[] {
+    const chains = new Map<string, string>();
+    return src.map((o) => {
+      const moved = dx || dy ? translate(o, dx, dy) : o;
+      if (moved.type === 'shape') return { ...moved, id: newId(), locked: false };
+      if (!chains.has(moved.chain)) chains.set(moved.chain, newId());
+      return { ...moved, id: newId(), chain: chains.get(moved.chain)!, locked: false };
+    });
+  }
+
+  let clipboard: PlanObject[] = [];
+  let pasteCount = 0;
+  addEventListener('keydown', (e) => {
+    if (!e.metaKey || isTyping(e.target)) return;
+    if (e.key === 'c') {
+      const picked = objects().filter((o) => store.editor.selectedIds.includes(o.id));
+      if (!picked.length) return;
+      e.preventDefault();
+      clipboard = picked;
+      pasteCount = 0;
+    } else if (e.key === 'v' && clipboard.length) {
+      e.preventDefault();
+      pasteCount++;
+      const off = 2 * pasteCount * gridMeters(store.plan.settings);
+      const copies = cloneObjects(clipboard, off, off);
+      setObjects([...objects(), ...copies]);
+      store.setEditor({ tool: 'select', selectedIds: copies.map((o) => o.id) });
+      el.dataset.tool = 'select';
+    }
+  });
+
   function pointerSelect(e: PointerEvent) {
     const { selectedIds } = store.editor;
     const w = worldAt(e);
@@ -123,12 +154,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     if (hit && e.metaKey) {
       // Cmd-drag duplicates the selection (or the clicked object) and drags the copies.
       const src = selectedIds.includes(hit.id) ? objects().filter((o) => selectedIds.includes(o.id)) : [hit];
-      const chains = new Map<string, string>();
-      const copies = src.map((o): PlanObject => {
-        if (o.type === 'shape') return { ...o, id: newId(), locked: false };
-        if (!chains.has(o.chain)) chains.set(o.chain, newId());
-        return { ...o, id: newId(), chain: chains.get(o.chain)!, locked: false };
-      });
+      const copies = cloneObjects(src);
       setObjects([...objects(), ...copies]);
       store.setEditor({ selectedIds: copies.map((o) => o.id) });
       startMove(e);

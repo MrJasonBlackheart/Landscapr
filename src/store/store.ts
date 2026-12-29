@@ -158,7 +158,10 @@ function loadPlan(id: string): Plan {
     const d = JSON.parse(raw);
     // Future schema changes: migrate by d.version here.
     if (d.version !== VERSION) return defaultPlan();
-    return { ...defaultPlan(), ...d.plan };
+    const plan: Plan = { ...defaultPlan(), ...d.plan };
+    // Per-object locking was retired in favor of the single snap-to-grid lock.
+    plan.objects = plan.objects.map((o) => ({ ...o, locked: false }));
+    return plan;
   } catch {
     return defaultPlan();
   }

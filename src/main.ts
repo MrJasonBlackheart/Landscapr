@@ -10,7 +10,7 @@ import { drawBackground, drawObjects } from './canvas/draw';
 import { sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
 import { makeShareLink, readShareLink } from './store/share';
-import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
+import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput } from './ui/components';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -108,7 +108,11 @@ const toolSeg = Segmented<'select' | 'line'>(
 const snap = LockToggle('Lock to grid', store.plan.settings.snap !== false, (v) => update({ snap: v }));
 const toolRow = document.createElement('div');
 toolRow.className = 'ui-inline';
-toolRow.append(toolSeg.el, snap.el);
+toolRow.append(toolSeg.el);
+
+const gridPanel = Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el));
+snap.el.classList.add('ui-panel__corner');
+gridPanel.append(snap.el);
 
 // Projects
 const nameInput = TextInput(store.name, (v) => store.rename(v.trim() || 'Untitled'), 'Project name');
@@ -179,14 +183,8 @@ const height = NumberInput(1, setDim('h'), { min: 0 });
 const dims = document.createElement('div');
 dims.className = 'ui-row';
 dims.append(Field('Width', width.el), Field('Height', height.el));
-const lock = Toggle('Locked', false, (v) =>
-  store.setPlan({
-    ...store.plan,
-    objects: store.plan.objects.map((o) => (store.editor.selectedIds.includes(o.id) ? { ...o, locked: v } : o)),
-  }),
-);
 const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
-const selPanel = Panel('Selection', labelField, surfaceField, dims, styleField, lock.el, del);
+const selPanel = Panel('Selection', labelField, surfaceField, dims, styleField, del);
 const selTitle = selPanel.querySelector('.ui-panel__title')!;
 addEventListener('landscapr:edit-label', () => label.el.focus());
 
@@ -253,7 +251,7 @@ const SHOW_PHOTO_PANEL = false;
 
 ui.append(
   projPanel,
-  Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el)),
+  gridPanel,
   Panel('Tool', toolRow, hint),
   Panel('Shapes', palette),
   selPanel,
@@ -312,7 +310,6 @@ function syncUi() {
     }
     const dashed = new Set(lines.filter((o) => !o.locked).map((o) => o.type === 'line' && o.dashed));
     style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
-    lock.set(allLocked);
     for (const f of [labelField, surfaceField, dims, styleField]) f.inert = allLocked;
     del.disabled = allLocked;
     del.textContent = editable.length > 1 ? `Delete ${editable.length} items` : 'Delete';
