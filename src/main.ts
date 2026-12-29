@@ -10,7 +10,6 @@ import { drawBackground, drawObjects } from './canvas/draw';
 import { sliderToZoom, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
 import { Button, Field, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
-import type { Tool } from './store/store';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -85,16 +84,6 @@ const unit = Segmented(
   s.unit,
   (u) => update({ unit: u }),
 );
-
-const hint = document.createElement('p');
-hint.className = 'ui-hint';
-const hints: Record<Tool, string> = {
-  select: 'Click to select, drag a box to select several. Shift adds. Drag handles or line ends to reshape. Double-click a shape to label it.',
-  line: 'Click to place points. Click the last point or press Esc to finish. Click the first point to close a shape.',
-  place: 'Click the canvas to place the shape. Esc cancels.',
-  calibrate: 'Click two points on the photo that are a known distance apart.',
-  bgmove: 'Drag to move the photo.',
-};
 
 const toolSeg = Segmented<'select' | 'line'>(
   [
@@ -214,7 +203,7 @@ const bgPanel = Panel('Photo', addBtn, bgActions, opacityField, calBox, removeBt
 
 ui.append(
   Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el)),
-  Panel('Tool', toolSeg.el, hint),
+  Panel('Tool', toolSeg.el),
   Panel('Shapes', palette),
   selPanel,
   bgPanel,
@@ -231,7 +220,6 @@ function syncUi() {
   const pct = (view.zoom / DEFAULT_ZOOM) * 100;
   slider.set(zoomToSlider(view.zoom, DEFAULT_ZOOM), `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`);
   toolSeg.set(editor.tool === 'line' ? 'line' : 'select');
-  hint.textContent = hints[editor.tool];
   for (const { id, t } of tiles) t.set(editor.tool === 'place' && editor.placing === id);
 
   const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
