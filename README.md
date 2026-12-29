@@ -42,3 +42,7 @@ The **2D / 3D** toggle (top center) switches between planning and a first-person
 - Each shape has an editable **3D height** (depth for water) in the Selection panel; the **House** preset adds a building.
 - Surfaces use procedural textures (`src/view3d/textures.ts`); trees and shrubs are generated plants. Scene code is in `src/view3d/walk.ts` and is lazy-loaded, so 2D stays light.
 - Share links include heights, so the walkthrough works for recipients.
+
+### Label → 3D model
+
+In 3D, a shape whose label contains a known word (e.g. "greenhouse", "bbq", "oak") is replaced by a model fitted to its footprint. Unrecognized labels keep the generated shape. The library lives in `src/view3d/models.ts` (`MODELS`): add an entry with keywords, natural size and a builder (primitives today; a loaded glTF would also work). Models keep their proportions unless you type a 3D height.

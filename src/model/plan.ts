@@ -69,6 +69,8 @@ export interface ShapeObject {
   surface: Surface;
   /** 3D height in meters (depth for water). Missing on older saves: see `heightOf`. */
   height?: number;
+  /** Set when the user typed a 3D height; label-matched models then follow it instead of keeping their proportions. */
+  heightEdited?: boolean;
   locked: boolean;
 }
 

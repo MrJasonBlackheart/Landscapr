@@ -182,7 +182,7 @@ const setDim = (key: 'w' | 'h') => (v: number) =>
   });
 const width = NumberInput(1, setDim('w'), { min: 0 });
 const height = NumberInput(1, setDim('h'), { min: 0 });
-const height3d = NumberInput(1, (v) => edit((o) => (o.type === 'shape' ? { ...o, height: Math.max(0.01, v * unitM()) } : o)), { min: 0 });
+const height3d = NumberInput(1, (v) => edit((o) => (o.type === 'shape' ? { ...o, height: Math.max(0.01, v * unitM()), heightEdited: true } : o)), { min: 0 });
 const height3dField = Field('3D height', height3d.el);
 const lineHeight = NumberInput(0, (v) => edit((o) => (o.type === 'line' ? { ...o, height: Math.max(0, v * unitM()) } : o)), { min: 0 });
 const lineHeightField = Field('3D height', lineHeight.el);

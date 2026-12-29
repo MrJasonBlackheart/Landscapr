@@ -30,6 +30,7 @@ import {
   type BufferGeometry,
 } from 'three';
 import { heightOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
+import { modelFor, type ModelDef } from './models';
 import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
 
 const EYE = 1.7;
@@ -185,6 +186,27 @@ function buildPlant(s: ShapeObject): Group {
   return g;
 }
 
+/** Places a label-matched model over the shape's footprint, replacing the generated shape. */
+function buildModel(s: ShapeObject, def: ModelDef): Group {
+  const [nw, nd, nh] = def.size;
+  const sx = s.w / nw;
+  const sz = s.h / nd;
+  const sy = s.heightEdited ? heightOf(s) / nh : Math.min(sx, sz);
+  if (def.plant) return buildPlant({ ...s, height: nh * sy });
+  const g = new Group();
+  const inner = def.build!();
+  inner.scale.set(sx, sy, sz);
+  inner.position.set(s.x + s.w / 2, 0, s.y + s.h / 2);
+  inner.traverse((o) => {
+    if (o instanceof Mesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  g.add(inner);
+  return g;
+}
+
 function buildLine(l: LineObject): Group {
   const g = new Group();
   const dx = l.b.x - l.a.x;
@@ -234,11 +256,14 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   scene.add(sun, sun.target);
 
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
-  const ponds = shapes.filter((s) => s.surface === 'water' && s.kind === 'ellipse');
+  const models = new Map(shapes.map((s) => [s.id, modelFor(s.label)] as const));
+  const ponds = shapes.filter((s) => s.surface === 'water' && s.kind === 'ellipse' && !models.get(s.id));
   scene.add(buildGround(ponds));
   for (const s of shapes) {
     const water = s.surface === 'water' && s.kind === 'ellipse';
-    if (water) scene.add(buildPond(s));
+    const def = models.get(s.id);
+    if (def) scene.add(buildModel(s, def));
+    else if (water) scene.add(buildPond(s));
     else if (s.surface === 'foliage' && s.kind === 'ellipse') scene.add(buildPlant(s));
     else scene.add(s.kind === 'rect' ? buildBox(s) : buildDisc(s));
   }
