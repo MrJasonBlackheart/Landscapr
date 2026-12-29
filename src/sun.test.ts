@@ -25,13 +25,14 @@ describe('clockLabel', () => {
 });
 
 describe('sunTimes', () => {
+  const hours = (t: { sunrise: number | null; sunset: number | null }) => (((t.sunset! - t.sunrise!) % 1440) + 1440) % 1440 / 60;
   it('gives ~15h days at 40°N in June and ~9h in December', () => {
     const june = sunTimes({ lat: 40, lon: -95, date: '2026-06-21' });
     const dec = sunTimes({ lat: 40, lon: -95, date: '2026-12-21' });
-    expect((june.sunset! - june.sunrise!) / 60).toBeGreaterThan(14.5);
-    expect((june.sunset! - june.sunrise!) / 60).toBeLessThan(15.5);
-    expect((dec.sunset! - dec.sunrise!) / 60).toBeGreaterThan(8.5);
-    expect((dec.sunset! - dec.sunrise!) / 60).toBeLessThan(9.8);
+    expect(hours(june)).toBeGreaterThan(14.5);
+    expect(hours(june)).toBeLessThan(15.5);
+    expect(hours(dec)).toBeGreaterThan(8.5);
+    expect(hours(dec)).toBeLessThan(9.8);
   });
   it('reports polar day and night', () => {
     expect(sunTimes({ lat: 80, lon: 0, date: '2026-06-21' }).polar).toBe('up');
