@@ -1,0 +1,37 @@
+/* Design tokens: the single place to change the look of Landscapr. */
+:root {
+  /* color */
+  --color-bg: #f7f8f6;
+  --color-surface: #ffffff;
+  --color-border: #e2e5e0;
+  --color-text: #1d2a22;
+  --color-text-muted: #6b7a70;
+  --color-accent: #2f7d4f;
+  --color-accent-hover: #276a43;
+  --color-accent-contrast: #ffffff;
+  --color-focus: #2f7d4f55;
+  --color-grid-minor: #e3e7e1;
+  --color-grid-major: #c5ccc3;
+
+  /* spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  /* type */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-size-sm: 12px;
+  --font-size-md: 14px;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* shape */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --shadow-panel: 0 1px 2px #0000000d, 0 4px 16px #0000001a;
+
+  /* motion */
+  --transition: 120ms ease;
+}
