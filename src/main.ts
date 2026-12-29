@@ -10,7 +10,7 @@ import { drawBackground, drawObjects } from './canvas/draw';
 import { screenToWorld, sliderToZoom, worldToScreen, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
-import { SUN_BANDS, bandOf, computeShade, hoursAt, shadeImage, sunSamples, type ShadeMap } from './shade';
+import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, sunSamples, type ShadeMap } from './shade';
 import { makeShareLink, readShareLink } from './store/share';
 import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
 
@@ -376,7 +376,24 @@ let sunMinutes = 12 * 60;
 let playing = false;
 let playRaf = 0;
 const north = () => store.plan.settings.north ?? 0;
-const pushSun = () => walk?.setSun(sunSettings(), sunMinutes, north());
+const pushSun = () => {
+  walk?.setSun(sunSettings(), sunMinutes, north());
+  drawShadeNow(false);
+};
+let litBuf = new Uint8Array(0);
+let shadeShownAt = -1;
+/** Repaints the 2D overlay for the current time of day: areas in shadow right now are dimmed. Skips repeats within the same 5 minutes. */
+function drawShadeNow(force = true) {
+  if (!shadeOn || !shadeMap) return;
+  const slot = Math.floor(sunMinutes / 5);
+  if (!force && slot === shadeShownAt) return;
+  shadeShownAt = slot;
+  if (litBuf.length !== shadeMap.hours.length) litBuf = new Uint8Array(shadeMap.hours.length);
+  const p = sunAt(sunSettings(), sunMinutes);
+  litMask(shadeMap, { azimuth: p.azimuth + north(), altitude: p.altitude }, litBuf);
+  shadeBitmap = shadeImage(shadeMap, litBuf);
+  schedule();
+}
 const setSunField = (patch: Partial<ReturnType<typeof sunSettings>>) => {
   update({ sun: { ...sunSettings(), ...patch } });
   pushSun();
@@ -506,8 +523,7 @@ function queueShade(force = false) {
   clearTimeout(shadeTimer);
   shadeTimer = window.setTimeout(() => {
     shadeMap = computeShade(store.plan.objects, sunSamples(sunSettings(), north()));
-    shadeBitmap = shadeMap ? shadeImage(shadeMap) : null;
-    schedule();
+    drawShadeNow();
   }, 120);
 }
 let shadeObjs: unknown = null;

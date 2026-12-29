@@ -17,6 +17,10 @@ export interface ShadeMap {
   ny: number;
   /** Hours of direct sun per cell, row-major; -1 where the cell is too far from any object to be mapped. */
   hours: Float32Array;
+  /** Obstacle heights and the mapped-area mask, kept so the shadow at one moment can be found. */
+  hm: Float32Array;
+  near: Uint8Array;
+  tallest: number;
 }
 
 /** A sun position in plan space: `azimuth` is degrees clockwise from the top of the plan. */
@@ -126,9 +130,28 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
   const per = stepMin / 60;
   if (tallest === 0) {
     for (let k = 0; k < hours.length; k++) hours[k] = near[k] ? samples.length * per : -1;
-    return { x0: minX, y0: minY, cell, nx, ny, hours };
+    return { x0: minX, y0: minY, cell, nx, ny, hours, hm, near, tallest };
   }
+  const map: ShadeMap = { x0: minX, y0: minY, cell, nx, ny, hours, hm, near, tallest };
+  const lit = new Uint8Array(nx * ny);
   for (const s of samples) {
+    litMask(map, s, lit);
+    for (let k = 0; k < lit.length; k++) if (lit[k]) hours[k] += per;
+  }
+  for (let k = 0; k < hours.length; k++) if (!near[k]) hours[k] = -1;
+  return map;
+}
+
+/** Marks (1) the mapped cells in direct sun for one sun position; `out` is reused between calls. A sun at or below the horizon lights nothing. */
+export function litMask(m: ShadeMap, s: SunSample | null, out: Uint8Array): Uint8Array {
+  const { nx, ny, cell, hm, near, tallest } = m;
+  out.fill(0);
+  if (!s || s.altitude <= 0) return out;
+  if (tallest === 0) {
+    for (let k = 0; k < out.length; k++) out[k] = near[k];
+    return out;
+  }
+  {
     const a = (s.azimuth * Math.PI) / 180;
     const dx = Math.sin(a);
     const dy = -Math.cos(a);
@@ -151,11 +174,10 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
             break;
           }
         }
-        if (lit) hours[k] += per;
+        if (lit) out[k] = 1;
       }
   }
-  for (let k = 0; k < hours.length; k++) if (!near[k]) hours[k] = -1;
-  return { x0: minX, y0: minY, cell, nx, ny, hours };
+  return out;
 }
 
 /** Gardening sun categories by hours of direct sun. */
@@ -169,7 +191,8 @@ export const SUN_BANDS = [
 export const bandOf = (hours: number) => SUN_BANDS.find((b) => hours >= b.min)!;
 
 /** Renders the map to a small canvas (one pixel per cell) so panning only scales a bitmap. */
-export function shadeImage(m: ShadeMap): HTMLCanvasElement {
+/** With `lit`, cells in shadow at that moment are drawn dimmed so the shadows show. */
+export function shadeImage(m: ShadeMap, lit?: Uint8Array): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = m.nx;
   c.height = m.ny;
@@ -178,7 +201,7 @@ export function shadeImage(m: ShadeMap): HTMLCanvasElement {
   for (let k = 0; k < m.hours.length; k++) {
     if (m.hours[k] < 0) continue;
     const [r, gg, b] = bandOf(m.hours[k]).color;
-    img.data.set([r, gg, b, 255], k * 4);
+    img.data.set(lit && !lit[k] ? [r * 0.35, gg * 0.35, b * 0.5, 255] : [r, gg, b, 255], k * 4);
   }
   g.putImageData(img, 0, 0);
   return c;
