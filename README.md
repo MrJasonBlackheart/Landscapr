@@ -54,3 +54,8 @@ Label a shape "ground" to make it a base layer: it is drawn under every other sh
 ### Label → 3D model
 
 In 3D, a shape whose label contains a known word (e.g. "greenhouse", "bbq", "oak") is replaced by a model fitted to its footprint. Unrecognized labels keep the generated shape. The library lives in `src/view3d/models.ts` (`MODELS`): add an entry with keywords, natural size and a builder (primitives today; a loaded glTF would also work). Models keep their proportions unless you type a 3D height.
+
+## Poly Haven assets (CC0)
+
+- Rock, brick, flagstone and turf surfaces use 512px photo textures from [Poly Haven](https://polyhaven.com) bundled in `src/assets/textures/` (procedural versions show until they load).
+- A shape label that no built-in model claims is matched against the Poly Haven model catalog (`src/view3d/polyhaven.ts`). The match (name contains the label's words, under 60k polys) is fetched on demand at 1k, cached by the browser, and replaces the shape in 3D. Ground, bed, water and planting surfaces are skipped; offline or no match keeps the normal shape. Light map mode draws shape outlines only, with no labels, so the heat map reads clearly.

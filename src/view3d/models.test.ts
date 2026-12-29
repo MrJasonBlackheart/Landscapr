@@ -14,3 +14,18 @@ describe('modelFor', () => {
     expect(modelFor('')).toBeNull();
   });
 });
+
+import { matchAsset } from './polyhaven';
+
+describe('matchAsset', () => {
+  const cat = [
+    { id: 'painted_wooden_chair_01', name: 'Painted Wooden Chair 01' },
+    { id: 'ceramic_pot', name: 'Ceramic Pot' },
+    { id: 'wooden_crate_02', name: 'Wooden Crate 02' },
+  ];
+  it('matches labels to catalog names, ignoring plurals and numbers', () => {
+    expect(matchAsset('Chairs', cat)?.id).toBe('painted_wooden_chair_01');
+    expect(matchAsset('ceramic pot', cat)?.id).toBe('ceramic_pot');
+    expect(matchAsset('Patio', cat)).toBeNull();
+  });
+});

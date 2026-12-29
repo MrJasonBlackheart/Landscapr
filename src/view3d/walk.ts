@@ -36,6 +36,7 @@ import {
 import { heightOf, isGround, surfaceOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
+import { catalog, loadAsset, matchAsset, sizeOf } from './polyhaven';
 import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
 
 const EYE = 1.7;
@@ -229,6 +230,8 @@ function buildModel(s: ShapeObject, def: ModelDef): Group {
   return g;
 }
 
+/** Surfaces that are ground cover or planting, never furniture, so labels there skip catalog lookup. */
+const FLAT_SURFACES = new Set(['mulch', 'soil', 'water', 'foliage', 'turf', 'paving', 'gravel', 'wood', 'rock', 'brick', 'flagstone']);
 const isBed = (s: ShapeObject) => (s.surface === 'mulch' || s.surface === 'soil') && !(s.w < 0.3 || s.h < 0.3);
 
 /** A garden bed: the box at the user's height, filled with rows of vegetables that grow above it. */
@@ -425,6 +428,28 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   };
   setSun(defaultSun(), 12 * 60, 0);
 
+  let stopped = false;
+  /** Swaps a placeholder for a matching Poly Haven model once it has downloaded; failures keep the placeholder. */
+  const upgradeFromPolyHaven = (s: ShapeObject, placeholder: Object3D) => {
+    void (async () => {
+      try {
+        const asset = matchAsset(s.label, await catalog());
+        if (!asset) return;
+        const inner = await loadAsset(asset.id);
+        if (stopped) return;
+        const [nw, nd, nh] = sizeOf(inner);
+        const sx = s.w / nw;
+        const sz = s.h / nd;
+        inner.scale.set(sx, s.heightEdited ? heightOf(s) / nh : Math.min(sx, sz), sz);
+        inner.position.set(s.x + s.w / 2, 0, s.y + s.h / 2);
+        scene.remove(placeholder);
+        scene.add(inner);
+      } catch {
+        /* offline or unavailable: keep the placeholder */
+      }
+    })();
+  };
+
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
   const models = new Map(shapes.map((s) => [s.id, isGround(s) ? undefined : modelFor(s.label)] as const));
   const ponds = shapes.filter((s) => s.surface === 'water' && s.kind === 'ellipse' && !models.get(s.id));
@@ -438,11 +463,19 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     }
     const water = s.surface === 'water' && s.kind === 'ellipse';
     const def = models.get(s.id);
-    if (def) scene.add(buildModel(s, def));
-    else if (isBed(s)) scene.add(buildVeggieBed(s));
-    else if (water) scene.add(buildPond(s));
-    else if (s.surface === 'foliage' && s.kind === 'ellipse') scene.add(buildPlant(s));
-    else scene.add(s.kind === 'rect' ? buildBox(s) : buildDisc(s));
+    const obj = def
+      ? buildModel(s, def)
+      : isBed(s)
+        ? buildVeggieBed(s)
+        : water
+          ? buildPond(s)
+          : s.surface === 'foliage' && s.kind === 'ellipse'
+            ? buildPlant(s)
+            : s.kind === 'rect'
+              ? buildBox(s)
+              : buildDisc(s);
+    scene.add(obj);
+    if (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface)) upgradeFromPolyHaven(s, obj);
   }
   for (const o of plan.objects) if (o.type === 'line') scene.add(buildLine(o));
 
@@ -550,6 +583,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   return {
     setSun,
     stop() {
+      stopped = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('keydown', kd);

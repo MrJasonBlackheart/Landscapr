@@ -1,5 +1,5 @@
 import type { Surface } from '../model/plan';
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace, TextureSource } from 'three';
 import rockUrl from '../assets/textures/rock.jpg';
 import brickUrl from '../assets/textures/brick.jpg';
 import flagstoneUrl from '../assets/textures/flagstone.jpg';
@@ -260,37 +260,48 @@ function paint(kind: TextureKind): HTMLCanvasElement {
 }
 
 const cache = new Map<TextureKind, CanvasTexture>();
-const clones = new Map<TextureKind, CanvasTexture[]>();
+const photos = new Map<TextureKind, Promise<HTMLImageElement>>();
+
+function photo(kind: TextureKind): Promise<HTMLImageElement> | null {
+  const url = PHOTOS[kind];
+  if (!url) return null;
+  let p = photos.get(kind);
+  if (!p) {
+    p = new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = rej;
+      img.src = url;
+    });
+    photos.set(kind, p);
+  }
+  return p;
+}
 
 /** A tiling texture for `kind`; `repeat` is how many tiles span the mapped UV range. */
 export function surfaceTexture(kind: TextureKind, repeatX: number, repeatY: number): CanvasTexture {
   let base = cache.get(kind);
   if (!base) {
     base = new CanvasTexture(paint(kind));
-    base.wrapS = base.wrapT = RepeatWrapping;
-    base.colorSpace = SRGBColorSpace;
-    base.anisotropy = 8;
     cache.set(kind, base);
-    const url = PHOTOS[kind];
-    if (url) {
-      const img = new Image();
-      img.onload = () => {
-        if (cache.get(kind) !== base) return;
-        base!.image = img as unknown as HTMLCanvasElement;
-        base!.needsUpdate = true;
-        clones.get(kind)?.forEach((c) => (c.needsUpdate = true));
-      };
-      img.src = url;
-    }
   }
   const t = base.clone();
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
   t.repeat.set(repeatX, repeatY);
-  clones.set(kind, [...(clones.get(kind) ?? []), t]);
+  t.needsUpdate = true;
+  // Swap in the photo once it loads; the procedural texture shows until then.
+  photo(kind)?.then((img) => {
+    t.dispose(); // the GPU texture was sized for the procedural canvas
+    t.source = new TextureSource(img) as unknown as typeof t.source;
+    t.needsUpdate = true;
+  }, () => undefined);
   return t;
 }
 
 export function disposeTextures(): void {
   cache.forEach((t) => t.dispose());
   cache.clear();
-  clones.clear();
+  photos.clear();
 }
