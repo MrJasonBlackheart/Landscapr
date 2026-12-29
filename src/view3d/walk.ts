@@ -327,14 +327,16 @@ function buildLine(l: LineObject): Group {
   const dz = l.b.y - l.a.y;
   const len = Math.hypot(dx, dz);
   if (len < 1e-6) return g;
-  const mat = flat('#2c3a31', 0.8);
+  const tex = l.height && l.height > 0 ? l.texture ?? 'plain' : 'plain';
+  const th = tex === 'bush' ? 0.6 : tex === 'ivy' ? 0.15 : 0.1;
+  const mat = tex === 'plain' ? flat('#2c3a31', 0.8) : surfaceMaterial(tex, Math.max(1, len / tileOf(tex)), Math.max(1, (l.height ?? 1) / tileOf(tex)), '#ffffff', tex === 'bush' || tex === 'ivy' ? 0.8 : 0.4);
   const angle = -Math.atan2(dz, dx);
   const seg = l.dashed ? 0.35 : len;
   const gap = l.dashed ? 0.25 : 0;
   for (let t = 0; t < len; t += seg + gap) {
     const sl = Math.min(seg, len - t);
     const h = l.height && l.height > 0 ? l.height : 0.02;
-    const m = new Mesh(new BoxGeometry(sl, h, l.height ? 0.1 : 0.07), mat);
+    const m = new Mesh(new BoxGeometry(sl, h, l.height ? th : 0.07), mat);
     const mid = t + sl / 2;
     m.position.set(l.a.x + (dx / len) * mid, l.height ? h / 2 : 0.04, l.a.y + (dz / len) * mid);
     m.rotation.y = angle;

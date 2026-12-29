@@ -12,7 +12,7 @@ const PHOTOS: Partial<Record<TextureKind, string>> = { rock: rockUrl, brick: bri
 export const TILE = 1.5;
 const SIZE = 256;
 
-export type TextureKind = Surface | 'ground' | 'leaf' | 'bark';
+export type TextureKind = Surface | 'ground' | 'leaf' | 'bark' | 'bush' | 'ivy';
 
 // Deterministic noise so textures look the same on every visit.
 function rng(seed: number) {
@@ -234,6 +234,45 @@ function paint(kind: TextureKind): HTMLCanvasElement {
         g.rotate(a);
         g.beginPath();
         g.ellipse(0, 0, 5, 2.2, 0, 0, 7);
+        g.fill();
+        g.restore();
+      });
+    }
+  } else if (kind === 'bush') {
+    fill('#2f6a31');
+    const greens = ['#25552a', '#3a7d3a', '#2c6330', '#4a8f43', '#1f4a25', '#57a04c'];
+    for (let i = 0; i < 2600; i++) {
+      const x = r() * SIZE;
+      const y = r() * SIZE;
+      const a = r() * Math.PI * 2;
+      g.fillStyle = pick(r, greens);
+      wrap(x, y, (px, py) => {
+        g.save();
+        g.translate(px, py);
+        g.rotate(a);
+        g.beginPath();
+        g.ellipse(0, 0, 7, 3.4, 0, 0, 7);
+        g.fill();
+        g.restore();
+      });
+    }
+  } else if (kind === 'ivy') {
+    fill('#33582f');
+    const greens = ['#3f7a3a', '#5a9a4a', '#2f6a35', '#70b05a', '#274f2b'];
+    for (let i = 0; i < 700; i++) {
+      const x = r() * SIZE;
+      const y = r() * SIZE;
+      const a = r() * Math.PI * 2;
+      const s = 6 + r() * 5;
+      g.fillStyle = pick(r, greens);
+      wrap(x, y, (px, py) => {
+        g.save();
+        g.translate(px, py);
+        g.rotate(a);
+        g.beginPath(); // heart-shaped leaf
+        g.moveTo(0, s);
+        g.bezierCurveTo(-s * 1.3, s * 0.2, -s * 0.8, -s, 0, -s * 0.3);
+        g.bezierCurveTo(s * 0.8, -s, s * 1.3, s * 0.2, 0, s);
         g.fill();
         g.restore();
       });

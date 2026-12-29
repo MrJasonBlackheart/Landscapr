@@ -1,6 +1,6 @@
 import './styles/tokens.css';
 import './styles/app.css';
-import { DEFAULT_ZOOM, heightOf, PRESETS, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
+import { DEFAULT_ZOOM, heightOf, LINE_TEXTURES, PRESETS, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
 import { calibrateBackground, dist } from './model/geometry';
 import { Store, type Tool } from './store/store';
 import { drawGrid, type GridColors } from './canvas/grid';
@@ -213,11 +213,13 @@ const height3d = NumberInput(1, (v) => edit((o) => (o.type === 'shape' ? { ...o,
 const height3dField = Field('3D height', height3d.el);
 const lineHeight = NumberInput(0, (v) => edit((o) => (o.type === 'line' ? { ...o, height: Math.max(0, v * unitM()) } : o)), { min: 0 });
 const lineHeightField = Field('3D height', lineHeight.el);
+const lineTexture = Select(LINE_TEXTURES, 'plain', (v) => edit((o) => (o.type === 'line' ? { ...o, texture: v } : o)));
+const lineTextureField = Field('Texture', lineTexture.el);
 const dims = document.createElement('div');
 dims.className = 'ui-row';
 dims.append(Field('Width', width.el), Field('Height', height.el));
 const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
-const selPanel = Panel('Selection', labelField, surfaceField, dims, height3dField, styleField, lineHeightField, del);
+const selPanel = Panel('Selection', labelField, surfaceField, dims, height3dField, styleField, lineHeightField, lineTextureField, del);
 const selTitle = selPanel.querySelector('.ui-panel__title')!;
 addEventListener('landscapr:edit-label', () => label.el.focus());
 
@@ -337,6 +339,8 @@ function syncUi() {
     selTitle.textContent = one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
     labelField.hidden = surfaceField.hidden = dims.hidden = height3dField.hidden = !one;
     styleField.hidden = lineHeightField.hidden = !lines.length;
+    lineTextureField.hidden = !lines.some((l) => l.type === 'line' && (l.height ?? 0) > 0);
+    if (lines[0] && lines[0].type === 'line') lineTexture.set(lines[0].texture ?? 'plain');
     if (lines[0] && lines[0].type === 'line') lineHeight.set(Math.round(((lines[0].height ?? 0) / unitM()) * 100) / 100);
     if (one) {
       label.set(one.label);
@@ -348,7 +352,7 @@ function syncUi() {
     }
     const dashed = new Set(lines.filter((o) => !o.locked).map((o) => o.type === 'line' && o.dashed));
     style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
-    for (const f of [labelField, surfaceField, dims, height3dField, styleField, lineHeightField]) f.inert = allLocked;
+    for (const f of [labelField, surfaceField, dims, height3dField, styleField, lineHeightField, lineTextureField]) f.inert = allLocked;
     del.disabled = allLocked;
     del.textContent = editable.length > 1 ? `Delete ${editable.length} items` : 'Delete';
   }

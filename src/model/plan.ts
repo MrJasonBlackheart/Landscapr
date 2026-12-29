@@ -31,6 +31,19 @@ export interface Pt {
 }
 
 /** A straight segment between two grid-snapped points (meters). */
+export type LineTexture = 'plain' | 'wood' | 'brick' | 'rock' | 'flagstone' | 'siding' | 'bush' | 'ivy';
+
+export const LINE_TEXTURES: { value: LineTexture; label: string }[] = [
+  { value: 'plain', label: 'Plain' },
+  { value: 'bush', label: 'Bush' },
+  { value: 'ivy', label: 'Ivy' },
+  { value: 'wood', label: 'Wood' },
+  { value: 'brick', label: 'Brick' },
+  { value: 'rock', label: 'Rock' },
+  { value: 'flagstone', label: 'Flagstone' },
+  { value: 'siding', label: 'Siding' },
+];
+
 export interface LineObject {
   id: string;
   type: 'line';
@@ -39,6 +52,8 @@ export interface LineObject {
   dashed: boolean;
   /** 3D height in meters; 0 or unset renders flat on the ground. */
   height?: number;
+  /** 3D texture for a line with height. */
+  texture?: LineTexture;
   /** Locked lines can't be edited, moved or deleted. */
   locked: boolean;
   /** Lines drawn in one click-sequence share a chain; a closed chain is a shape with an area. */
