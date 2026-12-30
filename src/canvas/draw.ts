@@ -337,21 +337,7 @@ function drawOpening(
     ctx.stroke();
     return;
   }
-  const hingeP = o.hinge === 'left' ? p0 : p1;
-  const freeP = o.hinge === 'left' ? p1 : p0;
-  const side = o.swing === 'out' ? 1 : -1;
-  const w = f.w * view.zoom;
-  const leaf = { x: hingeP.x + f.n.x * side * w, y: hingeP.y + f.n.y * side * w };
-  ctx.moveTo(hingeP.x, hingeP.y);
-  ctx.lineTo(leaf.x, leaf.y);
-  ctx.stroke();
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  const a0 = Math.atan2(leaf.y - hingeP.y, leaf.x - hingeP.x);
-  const a1 = Math.atan2(freeP.y - hingeP.y, freeP.x - hingeP.x);
-  let d = a1 - a0;
-  while (d > Math.PI) d -= 2 * Math.PI;
-  while (d < -Math.PI) d += 2 * Math.PI;
-  ctx.arc(hingeP.x, hingeP.y, w, a0, a0 + d, d < 0);
+  ctx.moveTo(p0.x, p0.y);
+  ctx.lineTo(p1.x, p1.y);
   ctx.stroke();
 }

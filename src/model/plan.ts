@@ -60,7 +60,7 @@ export interface LineObject {
   chain: string;
 }
 
-export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage' | 'siding' | 'rock' | 'brick' | 'flagstone' | 'roof';
+export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage' | 'siding' | 'rock' | 'brick' | 'flagstone' | 'roof' | 'cement';
 
 export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'plain', label: 'Plain' },
@@ -68,6 +68,7 @@ export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'soil', label: 'Soil' },
   { value: 'gravel', label: 'Gravel' },
   { value: 'paving', label: 'Paving' },
+  { value: 'cement', label: 'Cement' },
   { value: 'wood', label: 'Wood' },
   { value: 'turf', label: 'Turf' },
   { value: 'water', label: 'Water' },
@@ -164,7 +165,7 @@ export const PRESETS: Preset[] = [
 ];
 
 const DEFAULT_HEIGHT_FT: Record<Surface, number> = {
-  plain: 1, mulch: 0.5, soil: 0.3, gravel: 0.1, paving: 0.3, wood: 1.5, turf: 0.1, water: 2, foliage: 8, siding: 10, rock: 0.3, brick: 0.3, flagstone: 0.3, roof: 0.5,
+  plain: 1, mulch: 0.5, soil: 0.3, gravel: 0.1, paving: 0.3, cement: 0.1, wood: 1.5, turf: 0.1, water: 2, foliage: 8, siding: 10, rock: 0.3, brick: 0.3, flagstone: 0.3, roof: 0.5,
 };
 
 /** 3D height in meters, falling back to a per-surface default for shapes saved before heights existed. */

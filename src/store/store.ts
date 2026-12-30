@@ -44,6 +44,11 @@ export class Store {
   /** A shared plan opened for viewing only: nothing is saved. */
   readOnly = false;
   private viewName = '';
+  private undoStack: Plan[] = [];
+  private redoStack: Plan[] = [];
+  private lastEdit = 0;
+  private gesture = false;
+  private gestureLogged = false;
   private listeners = new Set<Listener>();
   private saveTimer: number | undefined;
 
@@ -53,6 +58,10 @@ export class Store {
     this.currentId = idx.current;
     this.plan = loadPlan(this.currentId);
     addEventListener('pagehide', () => this.flush());
+    // A pointer drag is one undo step; other edits within half a second (typing, nudging) merge.
+    addEventListener('pointerdown', () => ((this.gesture = true), (this.gestureLogged = false)), true);
+    addEventListener('pointerup', () => (this.gesture = false), true);
+    addEventListener('pointercancel', () => (this.gesture = false), true);
   }
 
   get name(): string {
@@ -67,8 +76,42 @@ export class Store {
 
   setPlan(plan: Plan): void {
     if (this.readOnly) return;
+    if (plan.objects !== this.plan.objects || plan.settings !== this.plan.settings || plan.background !== this.plan.background) {
+      const now = Date.now();
+      const log = this.gesture ? !this.gestureLogged : now - this.lastEdit > 500;
+      if (log) {
+        this.undoStack.push(this.plan);
+        this.redoStack = [];
+      }
+      if (this.gesture) this.gestureLogged = true;
+      this.lastEdit = now;
+    }
     this.plan = plan;
     this.changed();
+  }
+
+  undo(): void {
+    this.step(this.undoStack, this.redoStack);
+  }
+
+  redo(): void {
+    this.step(this.redoStack, this.undoStack);
+  }
+
+  private step(from: Plan[], to: Plan[]): void {
+    const prev = from.pop();
+    if (!prev || this.readOnly) return;
+    to.push(this.plan);
+    this.plan = prev;
+    this.lastEdit = 0;
+    const live = new Set(prev.objects.map((o) => o.id));
+    this.editor = { ...this.editor, selectedIds: this.editor.selectedIds.filter((id) => live.has(id)), draft: null, marquee: null };
+    this.changed();
+  }
+
+  private resetHistory(): void {
+    this.undoStack = [];
+    this.redoStack = [];
   }
 
   setView(view: View): void {
@@ -104,6 +147,7 @@ export class Store {
     this.view = defaultView();
     this.freshView = true;
     this.viewName = name;
+    this.resetHistory();
     this.listeners.forEach((l) => l());
   }
 
@@ -139,6 +183,7 @@ export class Store {
     this.readOnly = false;
     this.currentId = id;
     this.plan = loadPlan(id);
+    this.resetHistory();
     this.view = defaultView();
     this.freshView = true;
     this.editor = emptyEditor();

@@ -141,7 +141,11 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   let pasteCount = 0;
   addEventListener('keydown', (e) => {
     if (el.hidden || !e.metaKey || isTyping(e.target)) return;
-    if (e.key === 'c') {
+    if (e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) store.redo();
+      else store.undo();
+    } else if (e.key === 'c') {
       const picked = objects().filter((o) => store.editor.selectedIds.includes(o.id));
       if (!picked.length) return;
       e.preventDefault();
@@ -375,7 +379,14 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     if (el.hidden || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'v') setTool('select');
     else if (e.key === 'l') setTool('line');
-    else if (e.key === 'Escape' || e.key === 'Enter') {
+    else if (e.key.startsWith('Arrow') && store.editor.selectedIds.length) {
+      e.preventDefault();
+      const d = (snapOn() ? step() : gridMeters(store.plan.settings) / 10) * (e.shiftKey ? 10 : 1);
+      const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0;
+      const dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
+      const ids = store.editor.selectedIds;
+      setObjects(objects().map((o) => (ids.includes(o.id) && !o.locked ? translate(o, dx, dy) : o)));
+    } else if (e.key === 'Escape' || e.key === 'Enter') {
       if (store.editor.draft) store.setEditor({ draft: null });
       else if (store.editor.tool !== 'select') setTool('select');
       else store.setEditor({ selectedIds: [] });

@@ -128,7 +128,7 @@ function buildBox(s: ShapeObject): Mesh {
       ? flat('#6e4639', 0.9)
       : s.surface === 'siding'
       ? surfaceMaterial('siding', s.w / 4, hgt / 1, '#ffffff', 0.15)
-      : flat(s.surface === 'wood' ? '#8f6a47' : s.surface === 'paving' ? '#8d9094' : '#6b6558');
+      : flat(s.surface === 'wood' ? '#8f6a47' : s.surface === 'paving' || s.surface === 'cement' ? '#8d9094' : '#6b6558');
   const mesh = new Mesh(new BoxGeometry(s.w, hgt, s.h), [side, side, top, side, side, side]);
   mesh.position.set(s.x + s.w / 2, hgt / 2, s.y + s.h / 2);
   mesh.castShadow = s.surface === 'siding' || roof || hgt > 0.8;
@@ -265,7 +265,7 @@ function buildModel(s: ShapeObject, def: ModelDef): Group {
 }
 
 /** Surfaces that are ground cover or planting, never furniture, so labels there skip catalog lookup. */
-const FLAT_SURFACES = new Set(['mulch', 'soil', 'water', 'foliage', 'turf', 'paving', 'gravel', 'wood', 'rock', 'brick', 'flagstone']);
+const FLAT_SURFACES = new Set(['mulch', 'soil', 'water', 'foliage', 'turf', 'paving', 'cement', 'gravel', 'wood', 'rock', 'brick', 'flagstone']);
 const PLANTER_ID = 'planter_box_01';
 const PLANTER_LABEL = /planter|raised bed|garden (bed|box)|window box/i;
 const isBed = (s: ShapeObject) => (s.surface === 'mulch' || s.surface === 'soil') && !(s.w < 0.3 || s.h < 0.3);
@@ -334,7 +334,6 @@ function buildLine(l: LineObject): Group {
 
 
 const GLASS = () => new MeshStandardMaterial({ color: '#a9d4e8', transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.1 });
-const AJAR = (75 * Math.PI) / 180;
 
 /** The door, window or gate that fills an opening; local x runs along the wall, local +z points inward. */
 function buildOpeningModel(o: OpeningObject, w: number, height: number, sill: number): Group {
@@ -358,29 +357,24 @@ function buildOpeningModel(o: OpeningObject, w: number, height: number, sill: nu
     return g;
   }
   const gate = o.kind === 'gate';
-  const hx = o.hinge === 'left' ? 1 : -1;
-  const sz = o.swing === 'in' ? 1 : -1;
-  const leaf = new Group();
   const wood = flat(gate ? '#7a5a3c' : '#6b4a32', 0.8);
   const add = (geo: BoxGeometry, mat: MeshStandardMaterial, x: number, y: number) => {
     const m = new Mesh(geo, mat);
-    m.position.set(x, y, 0);
-    leaf.add(m);
+    m.position.set(x, sill + y, 0);
+    m.castShadow = true;
+    g.add(m);
   };
   if (gate) {
     const slats = Math.max(3, Math.round(w / 0.12));
-    for (let i = 0; i < slats; i++) add(new BoxGeometry(0.06, height, 0.03), wood, hx * (0.03 + (i * (w - 0.06)) / (slats - 1)), height / 2);
-    for (const y of [0.2, height - 0.2]) add(new BoxGeometry(w, 0.08, 0.05), wood, (hx * w) / 2, y);
+    const sw = Math.min(0.08, (w - 0.1) / slats);
+    for (let i = 0; i < slats; i++) add(new BoxGeometry(sw, height, 0.03), wood, -w / 2 + 0.05 + (i * (w - 0.1)) / (slats - 1), height / 2);
+    for (const y of [0.2, height - 0.2]) add(new BoxGeometry(w - 0.04, 0.08, 0.05), wood, 0, y);
+    add(new BoxGeometry(0.05, height, 0.07), wood, -w / 2 + 0.025, height / 2);
+    add(new BoxGeometry(0.05, height, 0.07), wood, w / 2 - 0.025, height / 2);
   } else {
-    add(new BoxGeometry(w, height, 0.045), wood, (hx * w) / 2, height / 2);
-    add(new BoxGeometry(0.06, 0.06, 0.07), flat('#c9b27a', 0.4), hx * (w - 0.1), height * 0.48);
+    add(new BoxGeometry(w - 0.04, height - 0.02, 0.045), wood, 0, height / 2);
+    add(new BoxGeometry(0.06, 0.06, 0.08), flat('#c9b27a', 0.4), w / 2 - 0.12, height * 0.48);
   }
-  const ux = hx * Math.cos(AJAR);
-  const uz = sz * Math.sin(AJAR);
-  leaf.rotation.y = -Math.atan2(uz, ux) + (hx < 0 ? Math.PI : 0);
-  leaf.position.x = (-hx * w) / 2;
-  for (const c of leaf.children) c.castShadow = true;
-  g.add(leaf);
   return g;
 }
 
@@ -410,7 +404,7 @@ function buildOpenWall(
   const cx = (t: number) => a.x + ux * t + nx * inset;
   const cz = (t: number) => a.y + uz * t + nz * inset;
   const rot = -Math.atan2(dz, dx);
-  const cuts = openings.map((o) => ({ t: o.t, w: o.w, sill: o.kind === 'window' ? o.sill : 0, height: Math.min(o.height, H - (o.kind === 'window' ? o.sill : 0)) }));
+  const cuts = openings.map((o) => ({ t: o.t, w: o.w, sill: Math.min(o.sill, H), height: Math.min(o.height, H - Math.min(o.sill, H)) }));
   for (const pc of wallPieces(len, H, cuts)) {
     const pl = pc.t1 - pc.t0;
     const ph = pc.y1 - pc.y0;
@@ -440,7 +434,7 @@ function buildShell(s: ShapeObject, openings: OpeningObject[]): Group {
   const roof = s.surface === 'roof';
   const slab = Math.min(0.12, hgt / 4);
   const T = Math.min(0.15, s.w / 3, s.h / 3);
-  const flatSide = flat(roof ? '#6e4639' : s.surface === 'wood' ? '#8f6a47' : s.surface === 'paving' ? '#8d9094' : '#6b6558');
+  const flatSide = flat(roof ? '#6e4639' : s.surface === 'wood' ? '#8f6a47' : s.surface === 'paving' || s.surface === 'cement' ? '#8d9094' : '#6b6558');
   const side = (len: number, h: number) => (s.surface === 'siding' ? surfaceMaterial('siding', len / 4, h / 1, '#ffffff', 0.15) : flatSide);
   const un = { ...s, rot: 0 };
   for (let e = 0; e < 4; e++) {

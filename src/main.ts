@@ -278,29 +278,11 @@ const editOpening = (patch: Partial<OpeningObject>) => edit((o) => (o.type === '
 const opWidth = NumberInput(1, (v) => editOpening({ w: Math.max(0.1, v * unitM()) }), { min: 0 });
 const opHeight = NumberInput(1, (v) => editOpening({ height: Math.max(0.1, v * unitM()) }), { min: 0 });
 const opSill = NumberInput(0, (v) => editOpening({ sill: Math.max(0, v * unitM()) }), { min: 0 });
-const opSwing = Segmented(
-  [
-    { value: 'in', label: 'In' },
-    { value: 'out', label: 'Out' },
-  ],
-  'in',
-  (v) => editOpening({ swing: v as 'in' | 'out' }),
-);
-const opHinge = Segmented(
-  [
-    { value: 'left', label: 'Left' },
-    { value: 'right', label: 'Right' },
-  ],
-  'left',
-  (v) => editOpening({ hinge: v as 'left' | 'right' }),
-);
 const opSillField = Field('Sill', opSill.el);
-const opSwingField = Field('Swing', opSwing.el);
-const opHingeField = Field('Hinge', opHinge.el);
 const opDims = document.createElement('div');
 opDims.className = 'ui-row';
 opDims.append(Field('Width', opWidth.el), Field('Height', opHeight.el));
-const opFields = [opDims, opSillField, opSwingField, opHingeField];
+const opFields = [opDims, opSillField];
 const dims = document.createElement('div');
 dims.className = 'ui-row';
 dims.append(Field('Width', width.el), Field('Height', height.el));
@@ -419,10 +401,6 @@ function syncUi() {
       opWidth.set(Math.round((opening.w / unitM()) * 100) / 100);
       opHeight.set(Math.round((opening.height / unitM()) * 100) / 100);
       opSill.set(Math.round((opening.sill / unitM()) * 100) / 100);
-      opSwing.set(opening.swing);
-      opHinge.set(opening.hinge);
-      opSillField.hidden = opening.kind !== 'window';
-      opSwingField.hidden = opHingeField.hidden = opening.kind === 'window';
     }
     selTitle.textContent = opening ? OPENINGS.find((k) => k.id === opening.kind)!.label : one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
     labelField.hidden = surfaceField.hidden = dims.hidden = height3dField.hidden = stackRow.hidden = rotRow.hidden = !one;

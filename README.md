@@ -76,6 +76,10 @@ Plans autosave in the browser. The Project panel has **Open** (pick a saved plan
 
 Click **Door**, **Window** or **Gate** in Objects, then click a house edge (rectangles) or a line. The opening snaps to the host and stays on it when the host moves, rotates or resizes; drag it to slide along the edge. Select it to edit width, height, sill (windows), swing and hinge. In 3D, hosts with openings become real cut-outs: hollow walls for rectangles, cut walls for solid lines. Openings are `type: 'opening'` objects referencing their host (`src/model/plan.ts`, `src/view3d/openings.ts`).
 
+## Undo, nudging
+
+Cmd+Z undoes and Shift+Cmd+Z redoes, without limit per open plan; a drag is one step and edits within half a second merge. Arrow keys nudge the selection by one snap step (Shift: 10x; a tenth of a grid square when snap is off). Doors, windows and gates are always drawn closed.
+
 ## Rotating shapes
 
 Select a shape and drag the round handle above it (hold Shift for 15° steps), or type an angle in Rotation (°). The angle (`rot`, degrees clockwise) is saved with the plan and applies to hit-testing, shadows, the Light map and the 3D walkthrough.

@@ -101,6 +101,16 @@ function paint(kind: TextureKind): HTMLCanvasElement {
         g.fill();
       });
     }
+  } else if (kind === 'cement') {
+    fill('#b4b4b0');
+    for (let i = 0; i < 6000; i++) {
+      const v = 150 + Math.floor(r() * 60);
+      g.fillStyle = `rgba(${v},${v},${v - 4},0.35)`;
+      g.fillRect(r() * SIZE, r() * SIZE, 1 + r() * 2, 1 + r() * 2);
+    }
+    g.strokeStyle = 'rgba(70,70,68,0.45)';
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, SIZE - 2, SIZE - 2);
   } else if (kind === 'paving') {
     fill('#a9abaf');
     const n = 4;
