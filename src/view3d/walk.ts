@@ -50,8 +50,16 @@ const RUN = 6;
 const SKY_TOP = new Color('#7fb4e8');
 const SKY_HORIZON = new Color('#dcecf7');
 
+export interface WalkPose {
+  x: number;
+  y: number;
+  yaw: number;
+  pitch: number;
+}
+
 export interface Walk {
-  stop(): void;
+  /** Ends the walkthrough and returns where the camera was (plan meters). */
+  stop(): WalkPose;
   /** Moves the sun to `minutes` after local midnight on the configured day. */
   setSun(cfg: SunSettings, minutes: number, north: number): void;
 }
@@ -464,7 +472,7 @@ function buildOpenLine(l: LineObject, openings: OpeningObject[]): Group {
 }
 
 /** Builds a first-person walkthrough of `plan` on `canvas`, starting at `start` (plan meters). */
-export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Walk {
+export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose?: WalkPose): Walk {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
@@ -671,9 +679,9 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   }
 
   const camera = new PerspectiveCamera(70, 1, 0.1, 700);
-  const pos = { x: start.x, z: start.y };
-  let yaw = 0;
-  let pitch = 0;
+  const pos = pose ? { x: pose.x, z: pose.y } : { x: start.x, z: start.y };
+  let yaw = pose?.yaw ?? 0;
+  let pitch = pose?.pitch ?? 0;
 
   const resize = () => {
     const w = canvas.clientWidth;
@@ -774,6 +782,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   return {
     setSun,
     stop() {
+      const last = { x: pos.x, y: pos.z, yaw, pitch };
       stopped = true;
       spinner.remove();
       cancelAnimationFrame(raf);
@@ -800,6 +809,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
       });
       disposeTextures();
       renderer.dispose();
+      return last;
     },
   };
 }

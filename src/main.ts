@@ -465,7 +465,7 @@ readShareLink().then((shared) => {
 });
 
 // 2D / 3D walkthrough toggle. The 3D code (three.js) loads only when first used.
-let walk: { stop(): void; setSun(cfg: { lat: number; lon: number; date: string }, minutes: number, north: number): void } | null = null;
+let walk: { stop(): { x: number; y: number; yaw: number; pitch: number }; setSun(cfg: { lat: number; lon: number; date: string }, minutes: number, north: number): void } | null = null;
 
 // Sun panel (3D only): location, day, a play button and a time-of-day slider.
 const sunSettings = () => store.plan.settings.sun ?? defaultSun();
@@ -734,6 +734,9 @@ const mode = Segmented<'2d' | '3d'>(
 );
 modeUi.append(mode.el);
 let modeToken = 0;
+// Last 3D camera per plan, kept for the session so returning to 3D resumes where you were.
+const poses = new Map<string, { x: number; y: number; yaw: number; pitch: number }>();
+let walkPlan = '';
 async function setMode(m: '2d' | '3d') {
   const token = ++modeToken;
   mode.set(m);
@@ -745,14 +748,15 @@ async function setMode(m: '2d' | '3d') {
     shadeTip.hidden = true;
     placeSite(true);
     canvas3d.hidden = false;
-    walk = startWalk(canvas3d, store.plan, screenToWorld(store.view, w / 2, h / 2));
+    walk = startWalk(canvas3d, store.plan, screenToWorld(store.view, w / 2, h / 2), poses.get(store.currentId));
+    walkPlan = store.currentId;
     sunUi.hidden = false;
     showSunInputs();
     pushSun();
   } else {
     stopPlay();
     sunUi.hidden = true;
-    walk?.stop();
+    if (walk) poses.set(walkPlan, walk.stop());
     walk = null;
     canvas3d.hidden = true;
     canvas.hidden = ui.hidden = zoomUi.hidden = compassUi.hidden = false;
