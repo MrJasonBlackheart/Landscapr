@@ -386,14 +386,32 @@ function buildOpeningModel(o: OpeningObject, w: number, height: number, sill: nu
     m.position.set(x, sill + y, 0);
     m.castShadow = true;
     g.add(m);
+    return m;
   };
   if (gate) {
-    const slats = Math.max(3, Math.round(w / 0.12));
-    const sw = Math.min(0.08, (w - 0.1) / slats);
-    for (let i = 0; i < slats; i++) add(new BoxGeometry(sw, height, 0.03), wood, -w / 2 + 0.05 + (i * (w - 0.1)) / (slats - 1), height / 2);
-    for (const y of [0.2, height - 0.2]) add(new BoxGeometry(w - 0.04, 0.08, 0.05), wood, 0, y);
-    add(new BoxGeometry(0.05, height, 0.07), wood, -w / 2 + 0.025, height / 2);
-    add(new BoxGeometry(0.05, height, 0.07), wood, w / 2 - 0.025, height / 2);
+    // A closed plank-and-brace gate: vertical boards over a dark backing, ledgers and a diagonal brace on both faces, iron hinges.
+    const boardWood = (rx: number, ry: number) => surfaceMaterial('wood', rx, ry, '#9c8468', 0.3);
+    const iron = flat('#2b2b2b', 0.5);
+    const n = Math.max(3, Math.round(w / 0.14));
+    const bw = w / n;
+    add(new BoxGeometry(w, height, 0.03), flat('#2f2418', 0.9), 0, height / 2);
+    for (let i = 0; i < n; i++) add(new BoxGeometry(bw - 0.008, height, 0.045), boardWood(0.4, Math.max(1, height / 1.2)), -w / 2 + bw / 2 + i * bw, height / 2);
+    const ledger = boardWood(Math.max(1, w / 0.6), 0.3);
+    const braceLen = Math.hypot(w - 0.2, height - 0.5);
+    const braceAngle = Math.atan2(height - 0.5, w - 0.2);
+    for (const side of [1, -1]) {
+      const z = side * 0.04;
+      for (const y of [0.25, height - 0.25]) add(new BoxGeometry(w - 0.06, 0.12, 0.03), ledger, 0, y).position.z = z;
+      const brace = new Mesh(new BoxGeometry(braceLen, 0.1, 0.03), boardWood(Math.max(1, braceLen / 0.6), 0.3));
+      brace.position.set(0, sill + height / 2, z);
+      brace.rotation.z = braceAngle;
+      brace.castShadow = true;
+      g.add(brace);
+      for (const y of [0.25, height - 0.25]) add(new BoxGeometry(Math.min(0.35, w * 0.4), 0.025, 0.012), iron, -w / 2 + Math.min(0.35, w * 0.4) / 2, y).position.z = side * 0.058;
+      add(new BoxGeometry(0.03, 0.12, 0.012), iron, w / 2 - 0.1, height * 0.5).position.z = side * 0.058;
+    }
+    add(new BoxGeometry(0.05, height, 0.1), boardWood(1, Math.max(1, height / 1.2)), -w / 2 + 0.025, height / 2);
+    add(new BoxGeometry(0.05, height, 0.1), boardWood(1, Math.max(1, height / 1.2)), w / 2 - 0.025, height / 2);
   } else {
     add(new BoxGeometry(w - 0.04, height - 0.02, 0.045), wood, 0, height / 2);
     add(new BoxGeometry(0.06, 0.06, 0.08), flat('#c9b27a', 0.4), w / 2 - 0.12, height * 0.48);
