@@ -72,6 +72,10 @@ In 3D, a shape whose label contains a known word (e.g. "greenhouse", "bbq", "oak
 
 Plans autosave in the browser. The Project panel has **Open** (pick a saved plan), **Save**, **Save as**, **+** (new plan), a share icon (copies a link that opens as an editable copy) and a trash icon (delete). Links hold the whole plan in the URL (no backend), so large plans make long links and background photos are not included. Icon-only buttons use `IconButton` in `src/ui/components.ts`.
 
+## Doors, windows and gates
+
+Click **Door**, **Window** or **Gate** in Objects, then click a house edge (rectangles) or a line. The opening snaps to the host and stays on it when the host moves, rotates or resizes; drag it to slide along the edge. Select it to edit width, height, sill (windows), swing and hinge. In 3D, hosts with openings become real cut-outs: hollow walls for rectangles, cut walls for solid lines. Openings are `type: 'opening'` objects referencing their host (`src/model/plan.ts`, `src/view3d/openings.ts`).
+
 ## Rotating shapes
 
 Select a shape and drag the round handle above it (hold Shift for 15° steps), or type an angle in Rotation (°). The angle (`rot`, degrees clockwise) is saved with the plan and applies to hit-testing, shadows, the Light map and the 3D walkthrough.

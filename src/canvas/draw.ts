@@ -1,5 +1,5 @@
-import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, placeShape, rotateHandlePos, ROTATE_GAP_PX } from '../model/geometry';
-import { PRESETS, drawOrder, gridMeters, isGround, surfaceOf, type Background, type LineObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
+import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, nearestHost, openingFrame, placeShape, rotateHandlePos, ROTATE_GAP_PX } from '../model/geometry';
+import { OPENINGS, PRESETS, drawOrder, gridMeters, isGround, surfaceOf, type Background, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
 import type { EditorState } from '../store/store';
 import { gridLevel, worldToScreen } from './viewport';
 
@@ -92,6 +92,7 @@ export function drawObjects(
       for (const p of [sp(o.a), sp(o.b)]) square(ctx, p, o.locked ? c.object : c.selection);
     }
     if (o.locked) {
+      if (o.type === 'opening') continue;
       const [cx, cy] = o.type === 'line' ? mid(sp(o.a), sp(o.b)) : center(view, o);
       padlock(ctx, cx, cy + (o.type === 'line' ? 14 : -14), c.object);
     }
@@ -124,7 +125,19 @@ export function drawObjects(
     ctx.strokeRect(a.x + 0.5, a.y + 0.5, b.x - a.x, b.y - a.y);
   }
 
+  for (const o of plan.objects) {
+    if (o.type === 'opening') drawOpening(ctx, view, o, plan.objects, c, editor.selectedIds.includes(o.id));
+  }
+
   if (editor.tool === 'place' && editor.hover) {
+    const kind = OPENINGS.find((o) => o.id === editor.placing);
+    const at = kind && nearestHost(editor.hover, plan.objects, 24 / view.zoom);
+    if (kind && at) {
+      const ghost: OpeningObject = { id: '', type: 'opening', locked: false, kind: kind.id, ...at, w: kind.w, height: kind.height, sill: kind.sill, swing: 'in', hinge: 'left' };
+      ctx.globalAlpha = 0.6;
+      drawOpening(ctx, view, ghost, plan.objects, c, true);
+      ctx.globalAlpha = 1;
+    }
     const preset = PRESETS.find((p) => p.id === editor.placing);
     if (preset) {
       const step = gridLevel(gridMeters(plan.settings), view.zoom).step;
@@ -289,5 +302,56 @@ function padlock(ctx: CanvasRenderingContext2D, x: number, y: number, color: str
   ctx.fillRect(x - 5, y - 2, 10, 8);
   ctx.beginPath();
   ctx.arc(x, y - 2, 3.5, Math.PI, 0);
+  ctx.stroke();
+}
+
+/** A gap in the host wall, with a thin line for windows or a leaf and swing arc for doors and gates. */
+function drawOpening(
+  ctx: CanvasRenderingContext2D,
+  view: View,
+  o: OpeningObject,
+  objects: Plan['objects'],
+  c: ObjectColors,
+  selected: boolean,
+): void {
+  const f = openingFrame(o, objects);
+  if (!f) return;
+  const sp = (p: Pt) => worldToScreen(view, p.x, p.y);
+  const p0 = sp(f.p0);
+  const p1 = sp(f.p1);
+  ctx.setLineDash([]);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = c.halo;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(p0.x, p0.y);
+  ctx.lineTo(p1.x, p1.y);
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = selected ? c.selection : c.object;
+  ctx.lineWidth = o.kind === 'window' ? 1.5 : 2;
+  ctx.beginPath();
+  if (o.kind === 'window') {
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+    return;
+  }
+  const hingeP = o.hinge === 'left' ? p0 : p1;
+  const freeP = o.hinge === 'left' ? p1 : p0;
+  const side = o.swing === 'out' ? 1 : -1;
+  const w = f.w * view.zoom;
+  const leaf = { x: hingeP.x + f.n.x * side * w, y: hingeP.y + f.n.y * side * w };
+  ctx.moveTo(hingeP.x, hingeP.y);
+  ctx.lineTo(leaf.x, leaf.y);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const a0 = Math.atan2(leaf.y - hingeP.y, leaf.x - hingeP.x);
+  const a1 = Math.atan2(freeP.y - hingeP.y, freeP.x - hingeP.x);
+  let d = a1 - a0;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  ctx.arc(hingeP.x, hingeP.y, w, a0, a0 + d, d < 0);
   ctx.stroke();
 }

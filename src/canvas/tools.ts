@@ -6,6 +6,9 @@ import {
   distToSegment,
   handlePos,
   moveVertex,
+  nearestHost,
+  openingFrame,
+  slideT,
   placeShape,
   pointInShape,
   resizeShape,
@@ -16,7 +19,7 @@ import {
   translate,
   type Handle,
 } from '../model/geometry';
-import { PRESETS, drawOrder, gridMeters, type LineObject, type PlanObject, type Pt, type ShapeObject } from '../model/plan';
+import { OPENINGS, PRESETS, drawOrder, gridMeters, type LineObject, type OpeningObject, type PlanObject, type Pt, type ShapeObject } from '../model/plan';
 import type { Store, Tool } from '../store/store';
 import { gridLevel, screenToWorld } from './viewport';
 
@@ -30,6 +33,7 @@ const isTyping = (t: EventTarget | null) =>
 type Drag =
   | { kind: 'vertex'; at: Pt }
   | { kind: 'rotate'; id: string }
+  | { kind: 'slide'; id: string }
   | { kind: 'resize'; id: string; handle: Handle }
   | { kind: 'move'; start: Pt; origin: PlanObject[]; ids: string[] }
   | { kind: 'background'; start: Pt; x: number; y: number }
@@ -77,6 +81,11 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
 
   function hitObject(p: Pt): PlanObject | undefined {
     const tol = HIT_PX / store.view.zoom;
+    for (const o of objects()) {
+      if (o.type !== 'opening') continue;
+      const f = openingFrame(o, objects());
+      if (f && distToSegment(p, f.p0, f.p1) <= tol) return o;
+    }
     let best: PlanObject | undefined;
     let bestD = tol;
     for (const o of objects()) {
@@ -109,13 +118,22 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     el.setPointerCapture(e.pointerId);
   }
 
+  /** The objects plus the doors, windows and gates sitting in any of them. */
+  const withOpenings = (src: PlanObject[]): PlanObject[] => {
+    const ids = new Set(src.map((o) => o.id));
+    return [...src, ...objects().filter((o) => o.type === 'opening' && ids.has(o.host) && !ids.has(o.id))];
+  };
+
   function cloneObjects(src: PlanObject[], dx = 0, dy = 0): PlanObject[] {
     const chains = new Map<string, string>();
-    return src.map((o) => {
+    const ids = new Map(src.map((o) => [o.id, newId()]));
+    return withOpenings(src).flatMap<PlanObject>((o) => {
+      if (o.type === 'opening') return ids.has(o.host) ? [{ ...o, id: newId(), host: ids.get(o.host)!, locked: false }] : [];
       const moved = dx || dy ? translate(o, dx, dy) : o;
-      if (moved.type === 'shape') return { ...moved, id: newId(), locked: false };
+      if (moved.type === 'opening') return [];
+      if (moved.type === 'shape') return [{ ...moved, id: ids.get(o.id)!, locked: false }];
       if (!chains.has(moved.chain)) chains.set(moved.chain, newId());
-      return { ...moved, id: newId(), chain: chains.get(moved.chain)!, locked: false };
+      return [{ ...moved, id: ids.get(o.id)!, chain: chains.get(moved.chain)!, locked: false }];
     });
   }
 
@@ -153,7 +171,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
           el.setPointerCapture(e.pointerId);
           return;
         }
-      } else {
+      } else if (only.type === 'shape') {
         const knob = rotateHandlePos(only, ROTATE_GAP_PX / store.view.zoom);
         if (Math.hypot(knob.x - w.x, knob.y - w.y) <= tol) {
           drag = { kind: 'rotate', id: only.id };
@@ -181,6 +199,14 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
       }
     }
     const hit = hitObject(w);
+    if (hit?.type === 'opening') {
+      store.setEditor({ selectedIds: [hit.id] });
+      if (!hit.locked) {
+        drag = { kind: 'slide', id: hit.id };
+        el.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
     if (hit && e.metaKey) {
       // Cmd-drag duplicates the selection (or the clicked object) and drags the copies.
       const src = selectedIds.includes(hit.id) ? objects().filter((o) => selectedIds.includes(o.id)) : [hit];
@@ -225,6 +251,16 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
       const closes = draft.count >= 2 && samePt(p, draft.first);
       store.setEditor({ draft: closes ? null : { ...draft, last: p, count: draft.count + 1 } });
     } else if (tool === 'place') {
+      const kind = OPENINGS.find((o) => o.id === placing);
+      if (kind) {
+        const at = nearestHost(worldAt(e), objects(), (HIT_PX * 2) / store.view.zoom);
+        if (!at) return;
+        const opening: OpeningObject = { id: newId(), type: 'opening', locked: false, kind: kind.id, ...at, w: kind.w, height: kind.height, sill: kind.sill, swing: 'in', hinge: 'left' };
+        setObjects([...objects(), opening]);
+        setTool('select');
+        store.setEditor({ selectedIds: [opening.id] });
+        return;
+      }
       const preset = PRESETS.find((p) => p.id === placing);
       if (!preset) return;
       const shape = placeShape(preset, worldAt(e), step(), newId());
@@ -266,6 +302,18 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
           return { ...o, rot: Math.round(deg) % 360 };
         }),
       );
+    } else if (drag?.kind === 'slide') {
+      const { id } = drag;
+      const w = worldAt(e);
+      setObjects(
+        objects().map((o) => {
+          if (o.id !== id || o.type !== 'opening') return o;
+          const t = slideT(o, objects(), w);
+          if (t === null) return o;
+          const g = step();
+          return { ...o, t: Math.round(t / g) * g };
+        }),
+      );
     } else if (drag?.kind === 'resize') {
       const { id, handle } = drag;
       const to = snapAt(e);
@@ -284,11 +332,12 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
       const a = store.editor.marquee.a;
       const b = worldAt(e);
       const inside = objects()
-        .filter((o) => (o.type === 'line' ? segmentTouchesRect(o.a, o.b, a, b) : shapeTouchesRect(o, a, b)))
+        .filter((o) => o.type !== 'opening')
+        .filter((o) => (o.type === 'line' ? segmentTouchesRect(o.a, o.b, a, b) : shapeTouchesRect(o as ShapeObject, a, b)))
         .map((o) => o.id);
       store.setEditor({ marquee: { a, b }, selectedIds: [...new Set([...drag.base, ...inside])] });
     } else if (tool === 'line' || tool === 'place' || tool === 'calibrate') {
-      const p = tool === 'calibrate' ? worldAt(e) : snapAt(e);
+      const p = tool === 'calibrate' || OPENINGS.some((o) => o.id === store.editor.placing) ? worldAt(e) : snapAt(e);
       const h = store.editor.hover;
       if (!h || !samePt(h, p, 1e-12)) store.setEditor({ hover: p });
     }
@@ -317,7 +366,8 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     const ids = store.editor.selectedIds;
     const doomed = objects().filter((o) => ids.includes(o.id) && !o.locked);
     if (!doomed.length) return;
-    setObjects(objects().filter((o) => !doomed.includes(o)));
+    const gone = new Set(doomed.map((o) => o.id));
+    setObjects(objects().filter((o) => !gone.has(o.id) && !(o.type === 'opening' && gone.has(o.host))));
     store.setEditor({ selectedIds: ids.filter((id) => !doomed.some((o) => o.id === id)) });
   }
 

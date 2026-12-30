@@ -1,6 +1,6 @@
 import './styles/tokens.css';
 import './styles/app.css';
-import { DEFAULT_ZOOM, heightOf, LINE_TEXTURES, PRESETS, raisedOf, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
+import { DEFAULT_ZOOM, heightOf, LINE_TEXTURES, OPENINGS, PRESETS, raisedOf, SURFACES, UNITS, gridMeters, type OpeningObject, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
 import { calibrateBackground, dist } from './model/geometry';
 import { Store, type Tool } from './store/store';
 import { drawGrid, type GridColors } from './canvas/grid';
@@ -225,8 +225,13 @@ palette.className = 'ui-palette';
 const tiles = PRESETS.map((p) => {
   const t = PaletteButton(p.label, objectColors.surfaces[p.surface], p.kind === 'ellipse', () => tools.setTool('place', p.id));
   palette.append(t.el);
-  return { id: p.id, t };
+  return { id: p.id as string, t };
 });
+for (const o of OPENINGS) {
+  const t = PaletteButton(o.label, objectColors.surfaces.plain, false, () => tools.setTool('place', o.id));
+  palette.append(t.el);
+  tiles.push({ id: o.id, t });
+}
 
 // Selection panel
 const edit = (fn: (o: PlanObject) => PlanObject) => {
@@ -269,11 +274,38 @@ const lineHeight = NumberInput(0, (v) => edit((o) => (o.type === 'line' ? { ...o
 const lineHeightField = Field('3D height', lineHeight.el);
 const lineTexture = Select(LINE_TEXTURES, 'plain', (v) => edit((o) => (o.type === 'line' ? { ...o, texture: v } : o)));
 const lineTextureField = Field('Texture', lineTexture.el);
+const editOpening = (patch: Partial<OpeningObject>) => edit((o) => (o.type === 'opening' ? { ...o, ...patch } : o));
+const opWidth = NumberInput(1, (v) => editOpening({ w: Math.max(0.1, v * unitM()) }), { min: 0 });
+const opHeight = NumberInput(1, (v) => editOpening({ height: Math.max(0.1, v * unitM()) }), { min: 0 });
+const opSill = NumberInput(0, (v) => editOpening({ sill: Math.max(0, v * unitM()) }), { min: 0 });
+const opSwing = Segmented(
+  [
+    { value: 'in', label: 'In' },
+    { value: 'out', label: 'Out' },
+  ],
+  'in',
+  (v) => editOpening({ swing: v as 'in' | 'out' }),
+);
+const opHinge = Segmented(
+  [
+    { value: 'left', label: 'Left' },
+    { value: 'right', label: 'Right' },
+  ],
+  'left',
+  (v) => editOpening({ hinge: v as 'left' | 'right' }),
+);
+const opSillField = Field('Sill', opSill.el);
+const opSwingField = Field('Swing', opSwing.el);
+const opHingeField = Field('Hinge', opHinge.el);
+const opDims = document.createElement('div');
+opDims.className = 'ui-row';
+opDims.append(Field('Width', opWidth.el), Field('Height', opHeight.el));
+const opFields = [opDims, opSillField, opSwingField, opHingeField];
 const dims = document.createElement('div');
 dims.className = 'ui-row';
 dims.append(Field('Width', width.el), Field('Height', height.el));
 const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
-const selPanel = Panel('Selection', labelField, surfaceField, dims, rotRow, height3dField, stackRow, styleField, lineHeightField, lineTextureField, del);
+const selPanel = Panel('Selection', labelField, surfaceField, dims, rotRow, height3dField, stackRow, styleField, lineHeightField, lineTextureField, ...opFields, del);
 const selTitle = selPanel.querySelector('.ui-panel__title')!;
 addEventListener('landscapr:edit-label', () => label.el.focus());
 
@@ -381,7 +413,18 @@ function syncUi() {
     const allLocked = !editable.length;
     const lines = picked.filter((o) => o.type === 'line');
     const one = picked.length === 1 && picked[0].type === 'shape' ? (picked[0] as ShapeObject) : null;
-    selTitle.textContent = one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
+    const opening = picked.length === 1 && picked[0].type === 'opening' ? picked[0] : null;
+    for (const f of opFields) f.hidden = !opening;
+    if (opening) {
+      opWidth.set(Math.round((opening.w / unitM()) * 100) / 100);
+      opHeight.set(Math.round((opening.height / unitM()) * 100) / 100);
+      opSill.set(Math.round((opening.sill / unitM()) * 100) / 100);
+      opSwing.set(opening.swing);
+      opHinge.set(opening.hinge);
+      opSillField.hidden = opening.kind !== 'window';
+      opSwingField.hidden = opHingeField.hidden = opening.kind === 'window';
+    }
+    selTitle.textContent = opening ? OPENINGS.find((k) => k.id === opening.kind)!.label : one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
     labelField.hidden = surfaceField.hidden = dims.hidden = height3dField.hidden = stackRow.hidden = rotRow.hidden = !one;
     styleField.hidden = lineHeightField.hidden = !lines.length;
     lineTextureField.hidden = !lines.some((l) => l.type === 'line' && (l.height ?? 0) > 0);
@@ -400,7 +443,7 @@ function syncUi() {
     }
     const dashed = new Set(lines.filter((o) => !o.locked).map((o) => o.type === 'line' && o.dashed));
     style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
-    for (const f of [labelField, surfaceField, dims, rotRow, height3dField, stackRow, styleField, lineHeightField, lineTextureField]) f.inert = allLocked;
+    for (const f of [labelField, surfaceField, dims, rotRow, height3dField, stackRow, styleField, lineHeightField, lineTextureField, ...opFields]) f.inert = allLocked;
     del.disabled = allLocked;
     del.textContent = editable.length > 1 ? `Delete ${editable.length} items` : 'Delete';
   }

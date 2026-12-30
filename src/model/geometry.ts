@@ -1,4 +1,4 @@
-import { UNITS, boundsOf, type Background, type LineObject, type PlanObject, type Preset, type Pt, type ShapeObject, type Unit } from './plan';
+import { UNITS, boundsOf, type Background, type LineObject, type OpeningObject, type PlanObject, type Preset, type Pt, type ShapeObject, type Unit } from './plan';
 
 export const snap = (v: number, step: number): number => Math.round(v / step) * step;
 export const snapPt = (p: Pt, step: number): Pt => ({ x: snap(p.x, step), y: snap(p.y, step) });
@@ -164,6 +164,7 @@ export function resizeShape(s: ShapeObject, handle: Handle, to: Pt, step: number
 }
 
 export function translate(o: PlanObject, dx: number, dy: number): PlanObject {
+  if (o.type === 'opening') return o;
   return o.type === 'line'
     ? { ...o, a: { x: o.a.x + dx, y: o.a.y + dy }, b: { x: o.b.x + dx, y: o.b.y + dy } }
     : { ...o, x: o.x + dx, y: o.y + dy };
@@ -195,4 +196,67 @@ export function placeShape(preset: Preset, at: Pt, step: number, id: string): Sh
     height: preset.height * UNITS.ft.meters,
     locked: false,
   };
+}
+
+/** The host edge an opening sits on: start/end points and the outward-facing unit normal. */
+export interface HostEdge {
+  a: Pt;
+  b: Pt;
+  dir: Pt;
+  n: Pt;
+  len: number;
+}
+
+const edgeOf = (a: Pt, b: Pt): HostEdge => {
+  const len = dist(a, b) || 1e-9;
+  const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  return { a, b, dir, n: { x: dir.y, y: -dir.x }, len };
+};
+
+/** Edge `e` (0 top, 1 right, 2 bottom, 3 left, clockwise on the plan) of a rectangle, with its rotation applied. */
+export function shapeEdge(s: ShapeObject, e: number): HostEdge {
+  const corners = [handlePos(s, 'nw'), handlePos(s, 'ne'), handlePos(s, 'se'), handlePos(s, 'sw')];
+  return edgeOf(corners[e % 4], corners[(e + 1) % 4]);
+}
+
+export const isHostShape = (o: PlanObject): o is ShapeObject => o.type === 'shape' && o.kind === 'rect';
+
+export function hostEdge(o: OpeningObject, objects: PlanObject[]): HostEdge | null {
+  const h = objects.find((x) => x.id === o.host);
+  if (!h) return null;
+  if (h.type === 'line') return edgeOf(h.a, h.b);
+  return isHostShape(h) ? shapeEdge(h, o.edge) : null;
+}
+
+/** An opening's placed geometry: its two jamb points and center, with `t` kept inside the host. */
+export function openingFrame(o: OpeningObject, objects: PlanObject[]) {
+  const e = hostEdge(o, objects);
+  if (!e) return null;
+  const w = Math.min(o.w, e.len);
+  const t = Math.min(Math.max(o.t, w / 2), e.len - w / 2);
+  const at = (d: number): Pt => ({ x: e.a.x + e.dir.x * d, y: e.a.y + e.dir.y * d });
+  return { ...e, t, w, p0: at(t - w / 2), p1: at(t + w / 2), c: at(t) };
+}
+
+/** Nearest host edge to p within tol: where an opening would be placed, sliding along it at position t. */
+export function nearestHost(p: Pt, objects: PlanObject[], tol: number): { host: string; edge: number; t: number } | null {
+  let best: { host: string; edge: number; t: number } | null = null;
+  let bestD = tol;
+  const test = (id: string, edge: number, e: HostEdge) => {
+    const d = distToSegment(p, e.a, e.b);
+    if (d > bestD) return;
+    bestD = d;
+    best = { host: id, edge, t: Math.min(Math.max((p.x - e.a.x) * e.dir.x + (p.y - e.a.y) * e.dir.y, 0), e.len) };
+  };
+  for (const o of objects) {
+    if (o.type === 'line') test(o.id, 0, edgeOf(o.a, o.b));
+    else if (isHostShape(o) && o.surface !== 'water') for (let i = 0; i < 4; i++) test(o.id, i, shapeEdge(o, i));
+  }
+  return best;
+}
+
+/** Position along a specific host edge for the pointer p (used when sliding an opening). */
+export function slideT(o: OpeningObject, objects: PlanObject[], p: Pt): number | null {
+  const e = hostEdge(o, objects);
+  return e ? Math.min(Math.max((p.x - e.a.x) * e.dir.x + (p.y - e.a.y) * e.dir.y, 0), e.len) : null;
 }

@@ -33,8 +33,9 @@ import {
   LineBasicMaterial,
   BufferGeometry,
 } from 'three';
-import { rotateAbout } from '../model/geometry';
-import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
+import { openingFrame, rotateAbout, shapeEdge } from '../model/geometry';
+import { wallPieces } from './openings';
+import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
 import { plantKit } from './plants';
@@ -331,6 +332,142 @@ function buildLine(l: LineObject): Group {
   return g;
 }
 
+
+const GLASS = () => new MeshStandardMaterial({ color: '#a9d4e8', transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.1 });
+const AJAR = (75 * Math.PI) / 180;
+
+/** The door, window or gate that fills an opening; local x runs along the wall, local +z points inward. */
+function buildOpeningModel(o: OpeningObject, w: number, height: number, sill: number): Group {
+  const g = new Group();
+  const put = (geo: BoxGeometry, mat: MeshStandardMaterial, x: number, y: number, z = 0) => {
+    const m = new Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+  const frame = flat('#e8e4da', 0.6);
+  const f = 0.05;
+  if (o.kind === 'window') {
+    put(new BoxGeometry(w - 2 * f, height - 2 * f, 0.02), GLASS(), 0, sill + height / 2);
+    put(new BoxGeometry(w, f, 0.1), frame, 0, sill + f / 2);
+    put(new BoxGeometry(w, f, 0.1), frame, 0, sill + height - f / 2);
+    put(new BoxGeometry(f, height, 0.1), frame, -w / 2 + f / 2, sill + height / 2);
+    put(new BoxGeometry(f, height, 0.1), frame, w / 2 - f / 2, sill + height / 2);
+    put(new BoxGeometry(f, height - 2 * f, 0.04), frame, 0, sill + height / 2);
+    return g;
+  }
+  const gate = o.kind === 'gate';
+  const hx = o.hinge === 'left' ? 1 : -1;
+  const sz = o.swing === 'in' ? 1 : -1;
+  const leaf = new Group();
+  const wood = flat(gate ? '#7a5a3c' : '#6b4a32', 0.8);
+  const add = (geo: BoxGeometry, mat: MeshStandardMaterial, x: number, y: number) => {
+    const m = new Mesh(geo, mat);
+    m.position.set(x, y, 0);
+    leaf.add(m);
+  };
+  if (gate) {
+    const slats = Math.max(3, Math.round(w / 0.12));
+    for (let i = 0; i < slats; i++) add(new BoxGeometry(0.06, height, 0.03), wood, hx * (0.03 + (i * (w - 0.06)) / (slats - 1)), height / 2);
+    for (const y of [0.2, height - 0.2]) add(new BoxGeometry(w, 0.08, 0.05), wood, (hx * w) / 2, y);
+  } else {
+    add(new BoxGeometry(w, height, 0.045), wood, (hx * w) / 2, height / 2);
+    add(new BoxGeometry(0.06, 0.06, 0.07), flat('#c9b27a', 0.4), hx * (w - 0.1), height * 0.48);
+  }
+  const ux = hx * Math.cos(AJAR);
+  const uz = sz * Math.sin(AJAR);
+  leaf.rotation.y = -Math.atan2(uz, ux) + (hx < 0 ? Math.PI : 0);
+  leaf.position.x = (-hx * w) / 2;
+  for (const c of leaf.children) c.castShadow = true;
+  g.add(leaf);
+  return g;
+}
+
+/**
+ * A wall from a to b (plan meters, local frame) with its openings cut out. `inset` shifts the wall's centre line
+ * along the inward normal; `mat` supplies the material for a piece of the given length and height.
+ */
+function buildOpenWall(
+  a: Pt,
+  b: Pt,
+  H: number,
+  thick: number,
+  inset: number,
+  openings: OpeningObject[],
+  mat: (len: number, h: number) => MeshStandardMaterial | MeshStandardMaterial[],
+  shadow = true,
+): Group {
+  const g = new Group();
+  const dx = b.x - a.x;
+  const dz = b.y - a.y;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-6) return g;
+  const ux = dx / len;
+  const uz = dz / len;
+  const nx = -uz;
+  const nz = ux;
+  const cx = (t: number) => a.x + ux * t + nx * inset;
+  const cz = (t: number) => a.y + uz * t + nz * inset;
+  const rot = -Math.atan2(dz, dx);
+  const cuts = openings.map((o) => ({ t: o.t, w: o.w, sill: o.kind === 'window' ? o.sill : 0, height: Math.min(o.height, H - (o.kind === 'window' ? o.sill : 0)) }));
+  for (const pc of wallPieces(len, H, cuts)) {
+    const pl = pc.t1 - pc.t0;
+    const ph = pc.y1 - pc.y0;
+    const m = new Mesh(new BoxGeometry(pl, ph, thick), mat(pl, ph));
+    m.position.set(cx((pc.t0 + pc.t1) / 2), (pc.y0 + pc.y1) / 2, cz((pc.t0 + pc.t1) / 2));
+    m.rotation.y = rot;
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  openings.forEach((o, i) => {
+    const w = Math.min(o.w, len);
+    const t = Math.min(Math.max(o.t, w / 2), len - w / 2);
+    const c = cuts[i];
+    const model = buildOpeningModel(o, w, c.height, c.sill);
+    model.position.set(cx(t), 0, cz(t));
+    model.rotation.y = rot;
+    g.add(model);
+  });
+  return g;
+}
+
+/** A hollow rectangular building (so doors and windows can be real holes), built unrotated like buildBox. */
+function buildShell(s: ShapeObject, openings: OpeningObject[]): Group {
+  const g = new Group();
+  const hgt = heightOf(s);
+  const roof = s.surface === 'roof';
+  const slab = Math.min(0.12, hgt / 4);
+  const T = Math.min(0.15, s.w / 3, s.h / 3);
+  const flatSide = flat(roof ? '#6e4639' : s.surface === 'wood' ? '#8f6a47' : s.surface === 'paving' ? '#8d9094' : '#6b6558');
+  const side = (len: number, h: number) => (s.surface === 'siding' ? surfaceMaterial('siding', len / 4, h / 1, '#ffffff', 0.15) : flatSide);
+  const un = { ...s, rot: 0 };
+  for (let e = 0; e < 4; e++) {
+    const ed = shapeEdge(un, e);
+    const mine = openings.filter((o) => o.edge === e);
+    g.add(buildOpenWall(ed.a, ed.b, hgt - slab, T, -T / 2, mine, (l, h) => side(l, h)));
+  }
+  const top = roof ? flat('#8a5a4c', 0.85) : s.surface === 'siding' ? flat('#6c6f74', 0.8) : surfaceMaterial(s.surface as TextureKind, s.w / tileOf(s.surface), s.h / tileOf(s.surface));
+  const lid = new Mesh(new BoxGeometry(s.w, slab, s.h), [flatSide, flatSide, top, flatSide, flatSide, flatSide]);
+  lid.position.set(s.x + s.w / 2, hgt - slab / 2, s.y + s.h / 2);
+  lid.castShadow = true;
+  lid.receiveShadow = true;
+  g.add(lid);
+  return g;
+}
+
+/** A solid line (fence, wall, hedge) with its gates and doors cut out. */
+function buildOpenLine(l: LineObject, openings: OpeningObject[]): Group {
+  const H = l.height ?? 1;
+  const tex = l.texture ?? 'plain';
+  const th = tex === 'bush' ? 0.6 : tex === 'ivy' ? 0.15 : 0.1;
+  const bump = tex === 'bush' || tex === 'ivy' ? 0.8 : 0.4;
+  return buildOpenWall(l.a, l.b, H, th, 0, openings, (pl, ph) =>
+    tex === 'plain' ? flat('#2c3a31', 0.8) : surfaceMaterial(tex, Math.max(1, pl / tileOf(tex)), Math.max(1, ph / tileOf(tex)), '#ffffff', bump),
+  );
+}
+
 /** Builds a first-person walkthrough of `plan` on `canvas`, starting at `start` (plan meters). */
 export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Walk {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -470,6 +607,8 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     })();
   };
 
+  const hostedOn = (id: string) =>
+    plan.objects.filter((o): o is OpeningObject => o.type === 'opening' && o.host === id && openingFrame(o, plan.objects) !== null);
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
   const bases = basesOf(shapes);
   const models = new Map(shapes.map((s) => [s.id, isGround(s) ? undefined : modelFor(s.label)] as const));
@@ -487,7 +626,11 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     const water = s.surface === 'water' && s.kind === 'ellipse';
     const def = models.get(s.id);
     const pergola = isPergola(s);
-    const obj = pergola
+    const mine = hostedOn(s.id);
+    const shell = !pergola && !def && s.kind === 'rect' && !isBed(s) && s.surface !== 'water' && mine.length > 0;
+    const obj = shell
+      ? buildShell(s, mine)
+      : pergola
       ? buildPergola(s)
       : def
       ? buildModel(s, def)
@@ -502,11 +645,15 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
               : buildDisc(s);
     obj.position.y += bases.get(s.id) ?? 0;
     scene.add(spin(obj, s));
-    if (pergola) continue;
+    if (pergola || shell) continue;
     const planter = !def && (isBed(s) || PLANTER_LABEL.test(s.label));
     if (planter || (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface))) upgradeFromPolyHaven(s, obj, planter);
   }
-  for (const o of plan.objects) if (o.type === 'line' && (o.height ?? 0) > 0) scene.add(buildLine(o));
+  for (const o of plan.objects) {
+    if (o.type !== 'line' || (o.height ?? 0) <= 0) continue;
+    const mine = o.dashed ? [] : hostedOn(o.id);
+    scene.add(mine.length ? buildOpenLine(o, mine) : buildLine(o));
+  }
 
   const camera = new PerspectiveCamera(70, 1, 0.1, 700);
   const pos = { x: start.x, z: start.y };

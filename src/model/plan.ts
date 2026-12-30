@@ -103,7 +103,37 @@ export interface ShapeObject {
   locked: boolean;
 }
 
-export type PlanObject = LineObject | ShapeObject;
+export type OpeningKind = 'door' | 'window' | 'gate';
+
+/** A door, window or gate set into a host: one edge of a rectangle shape (0 top, 1 right, 2 bottom, 3 left) or a line. */
+export interface OpeningObject {
+  id: string;
+  type: 'opening';
+  kind: OpeningKind;
+  /** Id of the host shape or line. */
+  host: string;
+  /** Edge of a rectangle host; unused for lines. */
+  edge: number;
+  /** Meters from the start of the host edge to the opening's center. */
+  t: number;
+  w: number;
+  height: number;
+  /** Meters from the ground to the bottom of the opening (windows). */
+  sill: number;
+  /** Which side doors and gates swing toward: 'out' is away from the building's inside / the line's right-hand side. */
+  swing: 'in' | 'out';
+  /** Hinge at the start ('left') or end ('right') of the host edge. */
+  hinge: 'left' | 'right';
+  locked: boolean;
+}
+
+export const OPENINGS: { id: OpeningKind; label: string; w: number; height: number; sill: number }[] = [
+  { id: 'door', label: 'Door', w: 0.91, height: 2.03, sill: 0 },
+  { id: 'window', label: 'Window', w: 1.2, height: 1.2, sill: 0.9 },
+  { id: 'gate', label: 'Gate', w: 1.0, height: 1.2, sill: 0 },
+];
+
+export type PlanObject = LineObject | ShapeObject | OpeningObject;
 
 /** Palette entries; sizes are in feet and rounded to the grid when placed. */
 export interface Preset {

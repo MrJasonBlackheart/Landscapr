@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { angleToward, closedShapes, calibrateBackground, formatArea, formatLength, handlePos, moveVertex, pointInShape, resizeShape, segmentTouchesRect, snap } from './geometry';
-import { boundsOf, type LineObject, type ShapeObject } from './plan';
+import { angleToward, closedShapes, calibrateBackground, formatArea, formatLength, handlePos, moveVertex, nearestHost, openingFrame, pointInShape, resizeShape, segmentTouchesRect, snap } from './geometry';
+import { boundsOf, type LineObject, type OpeningObject, type ShapeObject } from './plan';
 
 const line = (id: string, a: [number, number], b: [number, number], chain = 'c', locked = false): LineObject => ({
   id,
@@ -85,5 +85,32 @@ describe('rotated shapes', () => {
     expect([Math.round(w.x * 100) / 100, Math.round(w.y * 100) / 100]).toEqual([2, -1]);
     expect(r.w).toBe(5);
     expect(Math.round(angleToward({ ...box, rot: 0 }, { x: 5, y: 1 }))).toBe(90);
+  });
+});
+
+describe('openings', () => {
+  const house: ShapeObject = { id: 'h', type: 'shape', kind: 'rect', x: 0, y: 0, w: 10, h: 6, label: '', surface: 'siding', locked: false };
+  const door = (over: Partial<OpeningObject> = {}): OpeningObject => ({
+    id: 'd', type: 'opening', kind: 'door', host: 'h', edge: 2, t: 2, w: 1, height: 2, sill: 0, swing: 'in', hinge: 'left', locked: false, ...over,
+  });
+
+  it('runs clockwise along the host edge and stays inside it', () => {
+    const f = openingFrame(door({ t: 0 }), [house])!;
+    // bottom edge runs se -> sw, so t counts leftward from x = 10
+    expect(f.c.x).toBeCloseTo(9.5);
+    expect(f.c.y).toBeCloseTo(6);
+    expect(f.n.y).toBeCloseTo(1);
+  });
+
+  it('follows a rotated host and is dropped when the host is gone', () => {
+    const f = openingFrame(door({ edge: 0, t: 5 }), [{ ...house, rot: 90 }])!;
+    expect(f.c.x).toBeCloseTo(8);
+    expect(f.c.y).toBeCloseTo(3);
+    expect(openingFrame(door(), [])).toBeNull();
+  });
+
+  it('finds the nearest host edge to place on', () => {
+    expect(nearestHost({ x: 3, y: 5.8 }, [house], 0.5)).toMatchObject({ host: 'h', edge: 2 });
+    expect(nearestHost({ x: 5, y: 3 }, [house], 0.5)).toBeNull();
   });
 });

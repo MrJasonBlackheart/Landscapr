@@ -46,7 +46,8 @@ const casts = (o: PlanObject): boolean =>
   o.type === 'shape' ? o.surface !== 'water' && !canopyOf(o) && heightOf(o) >= MIN_HEIGHT : (o.height ?? 0) >= MIN_HEIGHT;
 
 /** Direct-sun hours across the plan's area, with objects taller than ~0.5 m casting shadows. Null when the plan has nothing to measure. */
-export function computeShade(objects: PlanObject[], samples: SunSample[], stepMin = 10): ShadeMap | null {
+export function computeShade(all: PlanObject[], samples: SunSample[], stepMin = 10): ShadeMap | null {
+  const objects = all.filter((o): o is LineObject | ShapeObject => o.type !== 'opening');
   if (!objects.length) return null;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const o of objects) {
