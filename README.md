@@ -67,3 +67,7 @@ In 3D, a shape whose label contains a known word (e.g. "greenhouse", "bbq", "oak
 - Lines with a 3D height get a Texture dropdown (Plain, Bush, Ivy, Wood, Brick, Rock, Flagstone, Siding) applied in 3D.
 - Bed vegetables are built from textured leaf blades (lettuce, kale, cabbage, pepper, tomato) in src/view3d/plants.ts.
 - Shapes have **Raised** (height of the underside in 3D) and **Layer** (stacking order; a higher layer sits on top of the lower-layer shapes it overlaps). Surface **Roof** is a flat slab raised 8 ft by default; roofs and the **Pergola** palette shape shade what is beneath them in the sun overlays.
+
+## Saving and sharing
+
+Plans autosave in the browser. The Project panel can **Duplicate**, **Export** / **Import** a `.landscapr.json` file, copy a **Share link** (opens as an editable copy) or a **View link** (read-only, opens in 3D; "Edit a copy" saves it). Links hold the whole plan in the URL (no backend), so large plans make long links and background photos are not included.

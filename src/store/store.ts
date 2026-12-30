@@ -41,6 +41,9 @@ export class Store {
   projects: ProjectMeta[];
   currentId: string;
   editor: EditorState = emptyEditor();
+  /** A shared plan opened for viewing only: nothing is saved. */
+  readOnly = false;
+  private viewName = '';
   private listeners = new Set<Listener>();
   private saveTimer: number | undefined;
 
@@ -53,6 +56,7 @@ export class Store {
   }
 
   get name(): string {
+    if (this.readOnly) return this.viewName;
     return this.projects.find((p) => p.id === this.currentId)?.name ?? '';
   }
 
@@ -62,6 +66,7 @@ export class Store {
   }
 
   setPlan(plan: Plan): void {
+    if (this.readOnly) return;
     this.plan = plan;
     this.changed();
   }
@@ -77,17 +82,38 @@ export class Store {
   }
 
   open(id: string): void {
-    if (id === this.currentId || !this.projects.some((p) => p.id === id)) return;
+    if ((id === this.currentId && !this.readOnly) || !this.projects.some((p) => p.id === id)) return;
     this.flush();
     this.show(id);
   }
 
   create(name: string, plan: Plan = defaultPlan()): void {
     this.flush();
+    this.readOnly = false;
     const id = uid();
     this.projects = [...this.projects, { id, name }];
     savePlan(id, plan);
     this.show(id);
+  }
+
+  /** Opens a plan for viewing without saving it anywhere. */
+  openShared(name: string, plan: Plan): void {
+    this.readOnly = true;
+    this.currentId = '';
+    this.plan = plan;
+    this.view = defaultView();
+    this.freshView = true;
+    this.viewName = name;
+    this.listeners.forEach((l) => l());
+  }
+
+  /** Turns the plan being viewed into a saved, editable project. */
+  keepCopy(): void {
+    this.create(this.viewName, this.plan);
+  }
+
+  duplicate(): void {
+    this.create(`${this.name} copy`, structuredClone(this.plan));
   }
 
   rename(name: string): void {
@@ -110,6 +136,7 @@ export class Store {
   }
 
   private show(id: string): void {
+    this.readOnly = false;
     this.currentId = id;
     this.plan = loadPlan(id);
     this.view = defaultView();
@@ -127,10 +154,12 @@ export class Store {
 
   flush(): void {
     clearTimeout(this.saveTimer);
+    if (this.readOnly) return;
     savePlan(this.currentId, this.plan);
   }
 
   private saveIndex(): void {
+    if (this.readOnly) return;
     try {
       localStorage.setItem(INDEX_KEY, JSON.stringify({ current: this.currentId, list: this.projects }));
     } catch {
