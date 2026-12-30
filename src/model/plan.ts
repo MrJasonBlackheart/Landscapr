@@ -173,10 +173,15 @@ export const heightOf = (s: ShapeObject): number =>
   isGround(s) ? GROUND_HEIGHT : (s.height ?? DEFAULT_HEIGHT_FT[s.surface] * UNITS.ft.meters);
 
 /** A shape labeled "ground" is a base layer: drawn under other shapes, paper-thin in 3D, and textured from the rest of its label. */
-export const isGround = (s: Pick<ShapeObject, 'label'>): boolean => /\bground\b/i.test(s.label);
+/** A label ending in "_0" opts out of 3D model lookup: the shape renders as a plain extruded form. */
+export const isPlainLabel = (label: string): boolean => /_0\s*$/.test(label);
+/** The label as shown to the user, without the "_0" suffix. */
+export const shownLabel = (label: string): string => label.replace(/_0\s*$/, '');
+
+export const isGround = (s: Pick<ShapeObject, 'label'>): boolean => /\bground\b/i.test(shownLabel(s.label));
 export const GROUND_HEIGHT = 0.02;
 
-export const isPergola = (s: Pick<ShapeObject, 'label'>): boolean => /\bpergola\b/i.test(s.label);
+export const isPergola = (s: Pick<ShapeObject, 'label'>): boolean => /\bpergola\b/i.test(shownLabel(s.label));
 
 /** Meters from the ground to the underside of a floating shape; 0 for anything resting on the ground. */
 export const raisedOf = (s: ShapeObject): number => s.raised ?? (s.surface === 'roof' ? 2.44 : 0);
@@ -223,7 +228,7 @@ export function basesOf(shapes: ShapeObject[]): Map<string, number> {
 /** The surface a shape renders with. A ground shape uses its Surface dropdown when one is chosen; otherwise (plain) it reads rock, brick, flagstone or grass from its label, defaulting to soil. */
 export function surfaceOf(s: ShapeObject): Surface {
   if (!isGround(s) || s.surface !== 'plain') return s.surface;
-  const l = s.label.toLowerCase();
+  const l = shownLabel(s.label).toLowerCase();
   if (l.includes('flagstone') || l.includes('flag stone')) return 'flagstone';
   if (l.includes('brick')) return 'brick';
   if (l.includes('rock') || l.includes('stone')) return 'rock';

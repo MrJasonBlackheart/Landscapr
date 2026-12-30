@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GROUND_HEIGHT, basesOf, drawOrder, heightOf, isGround, surfaceOf, type ShapeObject } from './plan';
+import { GROUND_HEIGHT, isPlainLabel, shownLabel, basesOf, drawOrder, heightOf, isGround, surfaceOf, type ShapeObject } from './plan';
 
 const shape = (label: string): ShapeObject => ({ id: 'a', type: 'shape', kind: 'rect', x: 0, y: 0, w: 1, h: 1, label, surface: 'plain', locked: false });
 
@@ -40,5 +40,14 @@ describe('layers and raised shapes', () => {
   it('paints by layer, ground first within a layer', () => {
     const order = drawOrder([at('a', { layer: 1 }), at('b', { label: 'ground' }), at('c', {})]).map((s) => s.id);
     expect(order).toEqual(['b', 'c', 'a']);
+  });
+});
+
+describe('_0 label suffix', () => {
+  it('opts out of models and is hidden from the shown label', () => {
+    expect(isPlainLabel('Fireplace_0')).toBe(true);
+    expect(isPlainLabel('Fireplace')).toBe(false);
+    expect(shownLabel('Fireplace_0')).toBe('Fireplace');
+    expect(isGround(shape('ground_0'))).toBe(true);
   });
 });

@@ -37,7 +37,7 @@ import { openingFrame, rotateAbout, shapeEdge } from '../model/geometry';
 import { openingSize, wallPieces } from './openings';
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
+import { basesOf, heightOf, isGround, isPlainLabel, isPergola, surfaceOf, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
 import { plantKit } from './plants';
@@ -649,7 +649,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose
     plan.objects.filter((o): o is OpeningObject => o.type === 'opening' && o.host === id && openingFrame(o, plan.objects) !== null);
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
   const bases = basesOf(shapes);
-  const models = new Map(shapes.map((s) => [s.id, isGround(s) ? undefined : modelFor(s.label)] as const));
+  const models = new Map(shapes.map((s) => [s.id, isGround(s) || isPlainLabel(s.label) ? undefined : modelFor(s.label)] as const));
   const ponds = shapes.filter((s) => s.surface === 'water' && s.kind === 'ellipse' && !models.get(s.id));
   scene.add(buildGround(ponds));
   for (const raw of shapes) {
@@ -664,6 +664,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose
     const water = s.surface === 'water' && s.kind === 'ellipse';
     const def = models.get(s.id);
     const pergola = isPergola(s);
+    const plain = isPlainLabel(s.label);
     const mine = hostedOn(s.id);
     const shell = !pergola && !def && s.kind === 'rect' && !isBed(s) && s.surface !== 'water' && mine.length > 0;
     const obj = shell
@@ -672,11 +673,11 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose
       ? buildPergola(s)
       : def
       ? buildModel(s, def)
-      : isBed(s)
+      : isBed(s) && !plain
         ? buildVeggieBed(s)
         : water
           ? buildPond(s)
-          : s.surface === 'foliage' && s.kind === 'ellipse'
+          : s.surface === 'foliage' && s.kind === 'ellipse' && !plain
             ? buildPlant(s)
             : s.kind === 'rect'
               ? buildBox(s)
@@ -684,6 +685,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose
     obj.position.y += bases.get(s.id) ?? 0;
     scene.add(spin(obj, s));
     if (pergola || shell) continue;
+    if (plain) continue;
     const planter = !def && (isBed(s) || PLANTER_LABEL.test(s.label));
     if (planter || (!def && canUpgrade(s.label, s.surface))) upgradeFromPolyHaven(s, obj, planter);
   }

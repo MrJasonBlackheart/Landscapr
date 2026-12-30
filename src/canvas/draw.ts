@@ -1,5 +1,5 @@
 import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, nearestHost, openingFrame, placeShape, rotateHandlePos, ROTATE_GAP_PX } from '../model/geometry';
-import { OPENINGS, PRESETS, drawOrder, gridMeters, isGround, surfaceOf, type Background, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
+import { OPENINGS, PRESETS, drawOrder, gridMeters, isGround, shownLabel, surfaceOf, type Background, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
 import type { EditorState } from '../store/store';
 import { gridLevel, worldToScreen } from './viewport';
 
@@ -86,9 +86,9 @@ export function drawObjects(
     const order = drawOrder(shapes).reverse().sort((a, b) => +(b.id === single?.id) - +(a.id === single?.id));
     const named: ShapeObject[] = [];
     for (const s of order) {
-      const text = s.label.trim().toLowerCase();
+      const text = shownLabel(s.label).trim().toLowerCase();
       // Overlapping shapes with the same name (e.g. duplicates) share a single label.
-      const dup = text !== '' && s.id !== single?.id && named.some((o) => o.label.trim().toLowerCase() === text && boundsHit(o, s));
+      const dup = text !== '' && s.id !== single?.id && named.some((o) => shownLabel(o.label).trim().toLowerCase() === text && boundsHit(o, s));
       if (dup) continue;
       named.push(s);
       shapeLabel(ctx, view, s, unit, c, s.id === single?.id, taken);
@@ -231,7 +231,7 @@ function shapeLabel(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, u
   const maxW = s.w * view.zoom - 12;
   const parts: { text: string; dy: number; font: string; color: string }[] = [];
   ctx.font = `600 13px ${c.font}`;
-  if (s.label && room > 22) parts.push({ text: fit(ctx, s.label, maxW), dy: 0, font: ctx.font, color: c.object });
+  if (s.label && room > 22) parts.push({ text: fit(ctx, shownLabel(s.label), maxW), dy: 0, font: ctx.font, color: c.object });
   if (showSize) {
     ctx.font = `500 12px ${c.font}`;
     const text = `${formatLength(s.w, unit).replace(` ${unit}`, '')} × ${formatLength(s.h, unit)}`;
