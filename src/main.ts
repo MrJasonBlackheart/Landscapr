@@ -11,8 +11,8 @@ import { screenToWorld, sliderToZoom, worldToScreen, zoomAt, zoomToSlider } from
 import { clearImage, loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
 import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, sunSamples, type ShadeMap } from './shade';
-import { fromFileText, makeShareLink, readShareLink, toFileText, type LinkKind } from './store/share';
-import { Button, Field, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
+import { makeShareLink, readShareLink } from './store/share';
+import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -145,52 +145,68 @@ gridPanel.append(snap.el);
 
 // Projects
 const nameInput = TextInput(store.name, (v) => store.rename(v.trim() || 'Untitled'), 'Project name');
-const projectSelect = Select<string>([], '', (id) => switchTo(() => store.open(id)));
-const newBtn = Button('New', () => switchTo(() => store.create(nextName())));
-const copyLink = (kind: LinkKind, btn: HTMLButtonElement, label: string) => async () => {
-  const link = await makeShareLink(store.name, store.plan, kind);
-  await navigator.clipboard.writeText(link).catch(() => prompt('Copy this link', link));
-  btn.textContent = 'Link copied';
+const newBtn = IconButton('New project', ICONS.plus, () => switchTo(() => store.create(nextName())));
+newBtn.classList.add('ui-panel__corner');
+const flash = (btn: HTMLButtonElement, text: string, label: string) => {
+  btn.textContent = text;
   setTimeout(() => (btn.textContent = label), 1500);
 };
-const shareBtn: HTMLButtonElement = Button('Share link', () => copyLink('edit', shareBtn, 'Share link')());
-const viewBtn: HTMLButtonElement = Button('View link', () => copyLink('view', viewBtn, 'View link')());
-const dupBtn = Button('Duplicate', () => switchTo(() => store.duplicate()));
-const exportBtn = Button('Export', () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([toFileText(store.name, store.plan)], { type: 'application/json' }));
-  a.download = `${store.name.replace(/[^\w -]+/g, '').trim() || 'plan'}.landscapr.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+const shareBtn = IconButton('Copy share link', ICONS.share, async () => {
+  const link = await makeShareLink(store.name, store.plan, 'edit');
+  await navigator.clipboard.writeText(link).catch(() => prompt('Copy this link', link));
+  shareBtn.title = 'Link copied';
+  setTimeout(() => (shareBtn.title = 'Copy share link'), 1500);
 });
-const fileInput = document.createElement('input');
-fileInput.type = 'file';
-fileInput.accept = '.json,application/json';
-fileInput.hidden = true;
-fileInput.addEventListener('change', async () => {
-  const file = fileInput.files?.[0];
-  fileInput.value = '';
-  if (!file) return;
-  const shared = fromFileText(await file.text());
-  if (!shared) return alert("That file isn't a Landscapr plan.");
-  switchTo(() => store.create(shared.name, shared.plan));
+const saveBtn: HTMLButtonElement = Button('Save', () => {
+  if (store.readOnly) switchTo(() => store.keepCopy());
+  else store.flush();
+  flash(saveBtn, 'Saved', 'Save');
 });
-const importBtn = Button('Import', () => fileInput.click());
+const saveAsBtn = Button('Save as', () => {
+  const name = prompt('Save as', `${store.name} copy`)?.trim();
+  if (name) switchTo(() => store.create(name, structuredClone(store.plan)));
+});
+const openMenu = document.createElement('div');
+openMenu.className = 'ui-menu';
+openMenu.hidden = true;
+const closeMenu = () => (openMenu.hidden = true);
+const openBtn = Button('Open', () => {
+  if (!openMenu.hidden) return closeMenu();
+  openMenu.replaceChildren(
+    ...store.projects.map((p) => {
+      const it = document.createElement('button');
+      it.type = 'button';
+      it.className = 'ui-menu__item';
+      it.textContent = p.name;
+      if (p.id === store.currentId) it.setAttribute('aria-current', 'true');
+      it.addEventListener('click', () => {
+        closeMenu();
+        switchTo(() => store.open(p.id));
+      });
+      return it;
+    }),
+  );
+  openMenu.hidden = false;
+});
+addEventListener('pointerdown', (e) => {
+  if (!openMenu.hidden && !openMenu.contains(e.target as Node) && e.target !== openBtn) closeMenu();
+});
+const deleteBtn = IconButton(
+  'Delete project',
+  ICONS.trash,
+  () => confirm(`Delete "${store.name}"? This can't be undone.`) && switchTo(() => store.remove()),
+  { variant: 'danger' },
+);
 const row = (...els: HTMLElement[]) => {
   const r = document.createElement('div');
   r.className = 'ui-actions';
   r.append(...els);
   return r;
 };
-const deleteBtn = Button(
-  'Delete project',
-  () => confirm(`Delete "${store.name}"? This can't be undone.`) && switchTo(() => store.remove()),
-  { variant: 'danger' },
-);
-const projRow = document.createElement('div');
-projRow.className = 'ui-inline';
-projRow.append(projectSelect.el, newBtn);
-const projPanel = Panel('Project', projRow, nameInput.el, row(dupBtn, exportBtn, importBtn, fileInput), row(shareBtn, viewBtn), deleteBtn);
+const iconRow = row(shareBtn, deleteBtn);
+iconRow.classList.add('ui-actions--icons');
+const projPanel = Panel('Project', nameInput.el, row(openBtn, saveBtn, saveAsBtn), iconRow, openMenu);
+projPanel.append(newBtn);
 function nextName() {
   let n = store.projects.length + 1;
   while (store.projects.some((p) => p.name === `Yard ${n}`)) n++;
@@ -322,7 +338,7 @@ ui.append(
   projPanel,
   gridPanel,
   Panel('Tool', toolRow, hint),
-  Panel('Shapes', palette),
+  Panel('Objects', palette),
   selPanel,
   ...(SHOW_PHOTO_PANEL ? [bgPanel] : []),
 );
@@ -333,15 +349,6 @@ const slider = Slider((t) => {
 }, 'Zoom');
 zoomUi.append(slider.el);
 
-let listed = '';
-function syncProjects() {
-  const key = JSON.stringify(store.projects) + store.currentId;
-  if (key === listed) return;
-  listed = key;
-  projectSelect.el.replaceChildren(...store.projects.map((p) => new Option(p.name, p.id)));
-  projectSelect.set(store.currentId);
-}
-
 function syncUi() {
   if (store.freshView && w) {
     store.freshView = false;
@@ -349,7 +356,7 @@ function syncUi() {
     return;
   }
   const { view, editor, plan } = store;
-  syncProjects();
+  
   nameInput.set(store.name);
   size.set(plan.settings.gridSize);
   unit.set(plan.settings.unit);
@@ -547,7 +554,7 @@ const refreshSunPanel = () => {
   playRow.hidden = !shadeOn;
   if (shadeMap) heatMax.textContent = `${maxHours(shadeMap).toFixed(1)} h`;
 };
-const shadeToggle = Toggle('Sun hours', false, (v) => {
+const shadeToggle = Toggle('Time', false, (v) => {
   shadeOn = v;
   legend.hidden = !v;
   shadeTip.hidden = true;
@@ -556,7 +563,7 @@ const shadeToggle = Toggle('Sun hours', false, (v) => {
   if (v) queueShade(true);
   schedule();
 });
-const lightToggle = Toggle('Light map', false, (v) => {
+const lightToggle = Toggle('Map', false, (v) => {
   lightOn = v;
   heatLegend.hidden = !v;
   if (!v) sunPop.hidden = true;
@@ -564,9 +571,9 @@ const lightToggle = Toggle('Light map', false, (v) => {
   if (v) queueShade(true);
   schedule();
 });
-const sunPanel2d = Panel('Sun', shadeToggle.el, lightToggle.el, siteEl, playRow, legend, heatLegend);
+const sunPanel2d = Panel('Sunlight', shadeToggle.el, lightToggle.el, siteEl, playRow, legend, heatLegend);
 refreshSunPanel();
-const sunPanel3d = Panel('Sun');
+const sunPanel3d = Panel('Sunlight');
 ui.append(sunPanel2d);
 sunUi.append(sunPanel3d);
 function placeSite(in3d: boolean) {

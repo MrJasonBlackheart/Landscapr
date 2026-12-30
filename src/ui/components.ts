@@ -244,3 +244,25 @@ export function LockToggle(title: string, checked: boolean, onChange: (v: boolea
   });
   return { el: b, set };
 }
+
+const svg = (d: string) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+export const ICONS = {
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  share: svg('<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8l6.4-3.6M8.3 13.2l6.4 3.6"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
+};
+
+/** Square icon-only button; the label is its tooltip and accessible name. */
+export function IconButton(label: string, icon: string, onClick: () => void, opts: ButtonOptions = {}): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `ui-icon-toggle ui-icon-button ui-icon-button--${opts.variant ?? 'default'}`;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.innerHTML = icon;
+  b.addEventListener('click', () => {
+    onClick();
+    b.blur();
+  });
+  return b;
+}
