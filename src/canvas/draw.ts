@@ -80,7 +80,12 @@ export function drawObjects(
     }
   }
 
-  if (!outlineOnly) for (const s of shapes) shapeLabel(ctx, view, s, unit, c, s.id === single?.id);
+  if (!outlineOnly) {
+    // Topmost (and the selected) shape claims its label spot first; labels of shapes beneath step aside.
+    const taken: Box[] = [];
+    const order = drawOrder(shapes).reverse().sort((a, b) => +(b.id === single?.id) - +(a.id === single?.id));
+    for (const s of order) shapeLabel(ctx, view, s, unit, c, s.id === single?.id, taken);
+  }
 
   for (const o of picked) {
     if (o.type === 'line' && picked.length === 1) {
@@ -194,17 +199,41 @@ function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c:
   ctx.stroke();
 }
 
-function shapeLabel(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, unit: Plan['settings']['unit'], c: ObjectColors, showSize: boolean) {
+type Box = { x0: number; y0: number; x1: number; y1: number };
+const hits = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+function shapeLabel(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, unit: Plan['settings']['unit'], c: ObjectColors, showSize: boolean, taken: Box[]) {
   if (isGround(s)) return;
   const [cx, cy] = center(view, s);
   const room = Math.min(s.w, s.h) * view.zoom;
   const maxW = s.w * view.zoom - 12;
+  const parts: { text: string; dy: number; font: string; color: string }[] = [];
   ctx.font = `600 13px ${c.font}`;
-  if (s.label && room > 22) label(ctx, fit(ctx, s.label, maxW), cx, cy, c, c.object);
+  if (s.label && room > 22) parts.push({ text: fit(ctx, s.label, maxW), dy: 0, font: ctx.font, color: c.object });
   if (showSize) {
     ctx.font = `500 12px ${c.font}`;
     const text = `${formatLength(s.w, unit).replace(` ${unit}`, '')} × ${formatLength(s.h, unit)}`;
-    if (room > 44 && ctx.measureText(text).width < maxW) label(ctx, text, cx, cy + 16, c, c.selection);
+    if (room > 44 && ctx.measureText(text).width < maxW) parts.push({ text, dy: 16, font: ctx.font, color: c.selection });
+  }
+  const box = (dy: number): Box[] =>
+    parts.map((t) => {
+      ctx.font = t.font;
+      const half = ctx.measureText(t.text).width / 2 + 3;
+      return { x0: cx - half, x1: cx + half, y0: cy + dy + t.dy - 9, y1: cy + dy + t.dy + 9 };
+    });
+  // Try the natural spot, then alternate below and above in label-sized steps.
+  let dy = 0;
+  for (let i = 0; i < 9 && parts.length; i++) {
+    const cand = i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18 * (parts.length > 1 ? 2 : 1);
+    if (!box(cand).some((b) => taken.some((t) => hits(b, t)))) {
+      dy = cand;
+      break;
+    }
+  }
+  taken.push(...box(dy));
+  for (const t of parts) {
+    ctx.font = t.font;
+    label(ctx, t.text, cx, cy + dy + t.dy, c, t.color);
   }
   ctx.font = `500 12px ${c.font}`;
 }

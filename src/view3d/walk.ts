@@ -506,7 +506,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     const planter = !def && (isBed(s) || PLANTER_LABEL.test(s.label));
     if (planter || (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface))) upgradeFromPolyHaven(s, obj, planter);
   }
-  for (const o of plan.objects) if (o.type === 'line') scene.add(buildLine(o));
+  for (const o of plan.objects) if (o.type === 'line' && (o.height ?? 0) > 0) scene.add(buildLine(o));
 
   const camera = new PerspectiveCamera(70, 1, 0.1, 700);
   const pos = { x: start.x, z: start.y };
