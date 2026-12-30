@@ -36,6 +36,7 @@ import {
 import { heightOf, isGround, surfaceOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
+import { plantKit } from './plants';
 import { catalog, loadAsset, matchAsset, sizeOf } from './polyhaven';
 import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
 
@@ -247,29 +248,7 @@ function buildVeggieBed(s: ShapeObject): Group {
   g.add(s.kind === 'rect' ? buildBox(soil) : buildDisc(soil));
 
   const rnd = seeded(hash(s.id));
-  const lm = (color: string) => new MeshStandardMaterial({ color, roughness: 0.85 });
-  const blob = new IcosahedronGeometry(1, 1);
-  const mats = {
-    lettuce: [lm('#8fd14f'), lm('#b5d96a'), lm('#c0566a')],
-    kale: [lm('#4a8f66'), lm('#5aa27a')],
-    cabbage: [lm('#a9d49a'), lm('#7fb685')],
-    tomato: lm('#4f9e3c'),
-    pepper: lm('#62b04a'),
-  };
-  const red = new MeshStandardMaterial({ color: '#d6382b', roughness: 0.4 });
-  const orange = new MeshStandardMaterial({ color: '#f08a24', roughness: 0.4 });
-  const stake = flat('#8a6d4d', 1);
-  const stakeGeo = new CylinderGeometry(0.012, 0.012, 1.1, 5);
-  const fruit = new SphereGeometry(0.035, 8, 6);
-
-  const add = (m: Material, x: number, y: number, z: number, rx: number, ry: number, rz: number) => {
-    const b = new Mesh(blob, m);
-    b.position.set(x, y, z);
-    b.scale.set(rx, ry, rz);
-    b.rotation.y = rnd() * 6;
-    b.castShadow = true;
-    return b;
-  };
+  const kit = plantKit();
 
   const inset = 0.2;
   const spacing = Math.max(0.42, Math.sqrt((s.w * s.h) / 260));
@@ -288,33 +267,9 @@ function buildVeggieBed(s: ShapeObject): Group {
       const lx = (alongX ? b : a) + (rnd() - 0.5) * 0.06;
       const lz = (alongX ? a : b) + (rnd() - 0.5) * 0.06;
       if (s.kind === 'ellipse' && (lx / (s.w / 2 - inset * 0.5)) ** 2 + (lz / (s.h / 2 - inset * 0.5)) ** 2 > 1) continue;
-      const p = new Group();
+      const p = kit.make(type, rnd);
       p.position.set(cx + lx, base, cz + lz);
-      if (type === 'lettuce') {
-        const m = mats.lettuce[Math.floor(rnd() * 3)];
-        for (let i = 0; i < 3; i++) p.add(add(m, (rnd() - 0.5) * 0.08, 0.07 + i * 0.03, (rnd() - 0.5) * 0.08, 0.15 - i * 0.03, 0.08, 0.15 - i * 0.03));
-      } else if (type === 'kale') {
-        for (let i = 0; i < 4; i++) p.add(add(mats.kale[i % 2], (rnd() - 0.5) * 0.12, 0.14 + i * 0.08, (rnd() - 0.5) * 0.12, 0.17, 0.1, 0.13));
-      } else if (type === 'cabbage') {
-        p.add(add(mats.cabbage[0], 0, 0.14, 0, 0.14, 0.13, 0.14), add(mats.cabbage[1], 0, 0.06, 0, 0.22, 0.05, 0.22));
-      } else if (type === 'pepper') {
-        for (let i = 0; i < 3; i++) p.add(add(mats.pepper, (rnd() - 0.5) * 0.1, 0.15 + i * 0.13, (rnd() - 0.5) * 0.1, 0.17, 0.15, 0.17));
-        for (let i = 0; i < 3; i++) {
-          const f = new Mesh(fruit, i % 2 ? red : orange);
-          f.position.set((rnd() - 0.5) * 0.3, 0.12 + rnd() * 0.3, (rnd() - 0.5) * 0.3);
-          p.add(f);
-        }
-      } else {
-        const st = new Mesh(stakeGeo, stake);
-        st.position.y = 0.55;
-        p.add(st);
-        for (let i = 0; i < 4; i++) p.add(add(mats.tomato, (rnd() - 0.5) * 0.1, 0.28 + i * 0.22, (rnd() - 0.5) * 0.1, 0.22, 0.2, 0.22));
-        for (let i = 0; i < 5; i++) {
-          const f = new Mesh(fruit, red);
-          f.position.set((rnd() - 0.5) * 0.35, 0.25 + rnd() * 0.7, (rnd() - 0.5) * 0.35);
-          p.add(f);
-        }
-      }
+      p.rotation.y = rnd() * 6.28;
       g.add(p);
     }
   }

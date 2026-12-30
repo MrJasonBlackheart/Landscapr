@@ -65,3 +65,4 @@ In 3D, a shape whose label contains a known word (e.g. "greenhouse", "bbq", "oak
 - Rock and brick textures tile at half size.
 - With Light map on, clicking the plan shows average direct-sun hours per day for each month at that spot (Esc closes).
 - Lines with a 3D height get a Texture dropdown (Plain, Bush, Ivy, Wood, Brick, Rock, Flagstone, Siding) applied in 3D.
+- Bed vegetables are built from textured leaf blades (lettuce, kale, cabbage, pepper, tomato) in src/view3d/plants.ts.
