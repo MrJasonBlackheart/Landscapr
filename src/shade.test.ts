@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeShade, hoursAt, litMask, monthlySun } from './shade';
-import type { LineObject } from './model/plan';
+import type { LineObject, ShapeObject } from './model/plan';
 
 const wall: LineObject = { id: 'w', type: 'line', a: { x: 0, y: -5 }, b: { x: 0, y: 5 }, dashed: false, locked: false, chain: 'c', height: 10 };
 
@@ -46,5 +46,14 @@ describe('monthlySun', () => {
     const mo = monthlySun(m, 2, 2, { lat: 40, lon: -95, date: '2026-06-21' }, 0)!;
     expect(mo[5]).toBeGreaterThan(mo[11] + 3);
     expect(monthlySun(m, 500, 500, { lat: 40, lon: -95, date: '2026-06-21' }, 0)).toBeNull();
+  });
+});
+
+describe('roofs', () => {
+  const roof: ShapeObject = { id: 'r', type: 'shape', kind: 'rect', x: 0, y: 0, w: 4, h: 4, label: '', surface: 'roof', locked: false };
+  it('shades the ground beneath a floating roof', () => {
+    const m = computeShade([roof], [{ azimuth: 180, altitude: 70 }], 60)!;
+    expect(hoursAt(m, 2, 2)).toBe(0);
+    expect(hoursAt(m, 2, 5.5)).toBeGreaterThan(0.9);
   });
 });

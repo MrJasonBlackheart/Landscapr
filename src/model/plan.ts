@@ -60,7 +60,7 @@ export interface LineObject {
   chain: string;
 }
 
-export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage' | 'siding' | 'rock' | 'brick' | 'flagstone';
+export type Surface = 'plain' | 'mulch' | 'soil' | 'gravel' | 'paving' | 'wood' | 'turf' | 'water' | 'foliage' | 'siding' | 'rock' | 'brick' | 'flagstone' | 'roof';
 
 export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'plain', label: 'Plain' },
@@ -76,6 +76,7 @@ export const SURFACES: { value: Surface; label: string }[] = [
   { value: 'rock', label: 'Rock' },
   { value: 'brick', label: 'Brick' },
   { value: 'flagstone', label: 'Flagstone' },
+  { value: 'roof', label: 'Roof' },
 ];
 
 /** A rectangle or ellipse filling the box with top-left (x, y), grid-snapped (meters). */
@@ -93,6 +94,10 @@ export interface ShapeObject {
   height?: number;
   /** Set when the user typed a 3D height; label-matched models then follow it instead of keeping their proportions. */
   heightEdited?: boolean;
+  /** Meters between the ground and the underside of the shape in 3D (roofs default to 8 ft). */
+  raised?: number;
+  /** Stacking order, lowest first (default 0). A shape on a higher layer sits on top of the lower-layer shapes it overlaps. */
+  layer?: number;
   locked: boolean;
 }
 
@@ -122,11 +127,12 @@ export const PRESETS: Preset[] = [
   { id: 'tree', label: 'Tree', kind: 'ellipse', surface: 'foliage', w: 15, h: 15, height: 25, named: true },
   { id: 'shrub', label: 'Shrub', kind: 'ellipse', surface: 'foliage', w: 4, h: 4, height: 3, named: true },
   { id: 'house', label: 'House', kind: 'rect', surface: 'siding', w: 30, h: 20, height: 10, named: true },
+  { id: 'pergola', label: 'Pergola', kind: 'rect', surface: 'wood', w: 12, h: 10, height: 8, named: true },
   { id: 'pond', label: 'Pond', kind: 'ellipse', surface: 'water', w: 8, h: 6, height: 2, named: true },
 ];
 
 const DEFAULT_HEIGHT_FT: Record<Surface, number> = {
-  plain: 1, mulch: 0.5, soil: 0.3, gravel: 0.1, paving: 0.3, wood: 1.5, turf: 0.1, water: 2, foliage: 8, siding: 10, rock: 0.3, brick: 0.3, flagstone: 0.3,
+  plain: 1, mulch: 0.5, soil: 0.3, gravel: 0.1, paving: 0.3, wood: 1.5, turf: 0.1, water: 2, foliage: 8, siding: 10, rock: 0.3, brick: 0.3, flagstone: 0.3, roof: 0.5,
 };
 
 /** 3D height in meters, falling back to a per-surface default for shapes saved before heights existed. */
@@ -136,6 +142,46 @@ export const heightOf = (s: ShapeObject): number =>
 /** A shape labeled "ground" is a base layer: drawn under other shapes, paper-thin in 3D, and textured from the rest of its label. */
 export const isGround = (s: Pick<ShapeObject, 'label'>): boolean => /\bground\b/i.test(s.label);
 export const GROUND_HEIGHT = 0.02;
+
+export const isPergola = (s: Pick<ShapeObject, 'label'>): boolean => /\bpergola\b/i.test(s.label);
+
+/** Meters from the ground to the underside of a floating shape; 0 for anything resting on the ground. */
+export const raisedOf = (s: ShapeObject): number => s.raised ?? (s.surface === 'roof' ? 2.44 : 0);
+
+/** The span a shape covers overhead without a solid column below it (roofs, raised shapes, pergola slats), or null. */
+export function canopyOf(s: ShapeObject): { lo: number; hi: number } | null {
+  const h = heightOf(s);
+  const r = raisedOf(s);
+  if (r > 0) return { lo: r, hi: r + h };
+  return isPergola(s) ? { lo: h * 0.9, hi: h } : null;
+}
+
+/** Shapes in paint order: by layer, with ground shapes under the others on the same layer. */
+export function drawOrder<T extends ShapeObject>(shapes: T[]): T[] {
+  return shapes
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => (a.s.layer ?? 0) - (b.s.layer ?? 0) || +!isGround(a.s) - +!isGround(b.s) || a.i - b.i)
+    .map((e) => e.s);
+}
+
+const overlaps = (a: ShapeObject, b: ShapeObject) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Height of each shape's underside in 3D: its raised value, or for a higher layer the top of the lower-layer shapes it overlaps. */
+export function basesOf(shapes: ShapeObject[]): Map<string, number> {
+  const base = new Map<string, number>();
+  const done: ShapeObject[] = [];
+  const byLayer = [...shapes].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
+  for (const s of byLayer) {
+    const lift = raisedOf(s);
+    let b = lift;
+    if (!lift && (s.layer ?? 0) > 0)
+      for (const o of done)
+        if ((o.layer ?? 0) < (s.layer ?? 0) && o.surface !== 'water' && !canopyOf(o) && overlaps(s, o)) b = Math.max(b, base.get(o.id)! + heightOf(o));
+    base.set(s.id, b);
+    done.push(s);
+  }
+  return base;
+}
 
 /** The surface a shape renders with. A ground shape uses its Surface dropdown when one is chosen; otherwise (plain) it reads rock, brick, flagstone or grass from its label, defaulting to soil. */
 export function surfaceOf(s: ShapeObject): Surface {

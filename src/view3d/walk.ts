@@ -33,7 +33,7 @@ import {
   LineBasicMaterial,
   BufferGeometry,
 } from 'three';
-import { heightOf, isGround, surfaceOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
+import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
 import { plantKit } from './plants';
@@ -118,16 +118,43 @@ function buildGround(ponds: ShapeObject[]): Mesh {
 
 function buildBox(s: ShapeObject): Mesh {
   const hgt = heightOf(s);
-  const top = s.surface === 'siding' ? flat('#6c6f74', 0.8) : surfaceMaterial(s.surface as TextureKind, s.w / tileOf(s.surface), s.h / tileOf(s.surface));
+  const roof = s.surface === 'roof';
+  const top = roof ? flat('#8a5a4c', 0.85) : s.surface === 'siding' ? flat('#6c6f74', 0.8) : surfaceMaterial(s.surface as TextureKind, s.w / tileOf(s.surface), s.h / tileOf(s.surface));
   const side =
-    s.surface === 'siding'
+    roof
+      ? flat('#6e4639', 0.9)
+      : s.surface === 'siding'
       ? surfaceMaterial('siding', s.w / 4, hgt / 1, '#ffffff', 0.15)
       : flat(s.surface === 'wood' ? '#8f6a47' : s.surface === 'paving' ? '#8d9094' : '#6b6558');
   const mesh = new Mesh(new BoxGeometry(s.w, hgt, s.h), [side, side, top, side, side, side]);
   mesh.position.set(s.x + s.w / 2, hgt / 2, s.y + s.h / 2);
-  mesh.castShadow = s.surface === 'siding' || hgt > 0.8;
+  mesh.castShadow = s.surface === 'siding' || roof || hgt > 0.8;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** A pergola: four posts, two beams and cross rafters, using the shape's footprint and height. */
+function buildPergola(s: ShapeObject): Group {
+  const g = new Group();
+  const h = Math.max(1.2, heightOf(s));
+  const wood = surfaceMaterial('wood', 1, 1, '#c9a27a', 0.3);
+  const post = 0.14;
+  const piece = (w: number, hh: number, d: number, x: number, y: number, z: number) => {
+    const m = new Mesh(new BoxGeometry(w, hh, d), wood);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  const cx = s.x + s.w / 2;
+  const cz = s.y + s.h / 2;
+  const ix = s.w / 2 - post / 2;
+  const iz = s.h / 2 - post / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) piece(post, h, post, cx + sx * ix, h / 2, cz + sz * iz);
+  for (const sz of [-1, 1]) piece(s.w, 0.2, 0.12, cx, h - 0.1, cz + sz * iz);
+  const n = Math.max(2, Math.round(s.w / 0.45));
+  for (let i = 0; i <= n; i++) piece(0.07, 0.1, s.h + 0.3, s.x + (i / n) * s.w, h + 0.05, cz);
+  return g;
 }
 
 /** Ground is a single textured face (no sides), so nothing dark shows when the camera starts on top of it. */
@@ -419,6 +446,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
         if (stopped) return;
         if (bed) placeholder.children[0].visible = false; // keep the vegetables, swap only the box
         else scene.remove(placeholder);
+        group.position.y = bases.get(s.id) ?? 0;
         scene.add(group);
       } catch {
         /* offline or unavailable: keep the placeholder */
@@ -427,6 +455,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   };
 
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
+  const bases = basesOf(shapes);
   const models = new Map(shapes.map((s) => [s.id, isGround(s) ? undefined : modelFor(s.label)] as const));
   const ponds = shapes.filter((s) => s.surface === 'water' && s.kind === 'ellipse' && !models.get(s.id));
   scene.add(buildGround(ponds));
@@ -434,12 +463,17 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     const ground = isGround(raw);
     const s = ground ? { ...raw, surface: surfaceOf(raw) } : raw;
     if (ground) {
-      scene.add(buildGroundSheet(s));
+      const sheet = buildGroundSheet(s);
+      sheet.position.y += bases.get(raw.id) ?? 0;
+      scene.add(sheet);
       continue;
     }
     const water = s.surface === 'water' && s.kind === 'ellipse';
     const def = models.get(s.id);
-    const obj = def
+    const pergola = isPergola(s);
+    const obj = pergola
+      ? buildPergola(s)
+      : def
       ? buildModel(s, def)
       : isBed(s)
         ? buildVeggieBed(s)
@@ -450,7 +484,9 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
             : s.kind === 'rect'
               ? buildBox(s)
               : buildDisc(s);
+    obj.position.y += bases.get(s.id) ?? 0;
     scene.add(obj);
+    if (pergola) continue;
     const planter = !def && (isBed(s) || PLANTER_LABEL.test(s.label));
     if (planter || (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface))) upgradeFromPolyHaven(s, obj, planter);
   }

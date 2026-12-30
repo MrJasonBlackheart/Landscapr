@@ -1,6 +1,6 @@
 import './styles/tokens.css';
 import './styles/app.css';
-import { DEFAULT_ZOOM, heightOf, LINE_TEXTURES, PRESETS, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
+import { DEFAULT_ZOOM, heightOf, LINE_TEXTURES, PRESETS, raisedOf, SURFACES, UNITS, gridMeters, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
 import { calibrateBackground, dist } from './model/geometry';
 import { Store, type Tool } from './store/store';
 import { drawGrid, type GridColors } from './canvas/grid';
@@ -211,6 +211,11 @@ const width = NumberInput(1, setDim('w'), { min: 0 });
 const height = NumberInput(1, setDim('h'), { min: 0 });
 const height3d = NumberInput(1, (v) => edit((o) => (o.type === 'shape' ? { ...o, height: Math.max(0.01, v * unitM()), heightEdited: true } : o)), { min: 0 });
 const height3dField = Field('3D height', height3d.el);
+const raised = NumberInput(0, (v) => edit((o) => (o.type === 'shape' ? { ...o, raised: Math.max(0, v * unitM()) } : o)), { signed: true });
+const layer = NumberInput(0, (v) => edit((o) => (o.type === 'shape' ? { ...o, layer: Math.round(v) } : o)), { signed: true, step: 1 });
+const stackRow = document.createElement('div');
+stackRow.className = 'ui-row';
+stackRow.append(Field('Raised', raised.el), Field('Layer', layer.el));
 const lineHeight = NumberInput(0, (v) => edit((o) => (o.type === 'line' ? { ...o, height: Math.max(0, v * unitM()) } : o)), { min: 0 });
 const lineHeightField = Field('3D height', lineHeight.el);
 const lineTexture = Select(LINE_TEXTURES, 'plain', (v) => edit((o) => (o.type === 'line' ? { ...o, texture: v } : o)));
@@ -219,7 +224,7 @@ const dims = document.createElement('div');
 dims.className = 'ui-row';
 dims.append(Field('Width', width.el), Field('Height', height.el));
 const del = Button('Delete', () => tools.deleteSelected(), { variant: 'danger' });
-const selPanel = Panel('Selection', labelField, surfaceField, dims, height3dField, styleField, lineHeightField, lineTextureField, del);
+const selPanel = Panel('Selection', labelField, surfaceField, dims, height3dField, stackRow, styleField, lineHeightField, lineTextureField, del);
 const selTitle = selPanel.querySelector('.ui-panel__title')!;
 addEventListener('landscapr:edit-label', () => label.el.focus());
 
@@ -337,7 +342,7 @@ function syncUi() {
     const lines = picked.filter((o) => o.type === 'line');
     const one = picked.length === 1 && picked[0].type === 'shape' ? (picked[0] as ShapeObject) : null;
     selTitle.textContent = one ? 'Shape' : picked.length === 1 ? 'Line' : `${picked.length} items`;
-    labelField.hidden = surfaceField.hidden = dims.hidden = height3dField.hidden = !one;
+    labelField.hidden = surfaceField.hidden = dims.hidden = height3dField.hidden = stackRow.hidden = !one;
     styleField.hidden = lineHeightField.hidden = !lines.length;
     lineTextureField.hidden = !lines.some((l) => l.type === 'line' && (l.height ?? 0) > 0);
     if (lines[0] && lines[0].type === 'line') lineTexture.set(lines[0].texture ?? 'plain');
@@ -348,11 +353,13 @@ function syncUi() {
       width.set(Math.round((one.w / unitM()) * 100) / 100);
       height.set(Math.round((one.h / unitM()) * 100) / 100);
       height3d.set(Math.round((heightOf(one) / unitM()) * 100) / 100);
+      raised.set(Math.round((raisedOf(one) / unitM()) * 100) / 100);
+      layer.set(one.layer ?? 0);
       height3dField.firstElementChild!.textContent = one.surface === 'water' ? 'Depth' : '3D height';
     }
     const dashed = new Set(lines.filter((o) => !o.locked).map((o) => o.type === 'line' && o.dashed));
     style.set(dashed.size === 1 ? (dashed.has(true) ? 'dashed' : 'solid') : 'mixed');
-    for (const f of [labelField, surfaceField, dims, height3dField, styleField, lineHeightField, lineTextureField]) f.inert = allLocked;
+    for (const f of [labelField, surfaceField, dims, height3dField, stackRow, styleField, lineHeightField, lineTextureField]) f.inert = allLocked;
     del.disabled = allLocked;
     del.textContent = editable.length > 1 ? `Delete ${editable.length} items` : 'Delete';
   }

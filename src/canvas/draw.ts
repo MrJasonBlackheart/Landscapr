@@ -1,5 +1,5 @@
 import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, placeShape } from '../model/geometry';
-import { PRESETS, gridMeters, isGround, surfaceOf, type Background, type LineObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
+import { PRESETS, drawOrder, gridMeters, isGround, surfaceOf, type Background, type LineObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
 import type { EditorState } from '../store/store';
 import { gridLevel, worldToScreen } from './viewport';
 
@@ -51,7 +51,7 @@ export function drawObjects(
   const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
   const single = picked.length === 1 ? picked[0] : undefined;
 
-  for (const s of [...shapes.filter(isGround), ...shapes.filter((s) => !isGround(s))]) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id), outlineOnly);
+  for (const s of drawOrder(shapes)) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id), outlineOnly);
 
   for (const l of lines) {
     const selected = editor.selectedIds.includes(l.id);

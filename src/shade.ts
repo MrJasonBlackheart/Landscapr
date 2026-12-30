@@ -1,5 +1,5 @@
 import { pointInShape } from './model/geometry';
-import { heightOf, type LineObject, type PlanObject, type ShapeObject } from './model/plan';
+import { basesOf, canopyOf, heightOf, type LineObject, type PlanObject, type ShapeObject } from './model/plan';
 import { sunAt, type SunSettings } from './sun';
 
 /** Things shorter than this (beds, paving, lawn) don't cast shade that matters. */
@@ -20,6 +20,9 @@ export interface ShadeMap {
   /** Obstacle heights and the mapped-area mask, kept so the shadow at one moment can be found. */
   hm: Float32Array;
   near: Uint8Array;
+  /** Underside and top of any roof or other floating cover over each cell; `hi` is 0 where there is none. */
+  lo: Float32Array;
+  hi: Float32Array;
   tallest: number;
 }
 
@@ -40,7 +43,7 @@ export function sunSamples(cfg: SunSettings, north: number, stepMin = 10): SunSa
 }
 
 const casts = (o: PlanObject): boolean =>
-  o.type === 'shape' ? o.surface !== 'water' && heightOf(o) >= MIN_HEIGHT : (o.height ?? 0) >= MIN_HEIGHT;
+  o.type === 'shape' ? o.surface !== 'water' && !canopyOf(o) && heightOf(o) >= MIN_HEIGHT : (o.height ?? 0) >= MIN_HEIGHT;
 
 /** Direct-sun hours across the plan's area, with objects taller than ~0.5 m casting shadows. Null when the plan has nothing to measure. */
 export function computeShade(objects: PlanObject[], samples: SunSample[], stepMin = 10): ShadeMap | null {
@@ -60,6 +63,9 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
   const ny = Math.ceil((maxY - minY) / cell);
   const hm = new Float32Array(nx * ny);
   const near = new Uint8Array(nx * ny);
+  const lo = new Float32Array(nx * ny);
+  const hi = new Float32Array(nx * ny);
+  const bases = basesOf(objects.filter((o): o is ShapeObject => o.type === 'shape'));
   let tallest = 0;
   const raise = (i: number, j: number, h: number) => {
     if (i < 0 || j < 0 || i >= nx || j >= ny) return;
@@ -102,17 +108,24 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
   grow(true);
   grow(false);
   for (const o of objects) {
-    if (!casts(o)) continue;
+    const cover = o.type === 'shape' ? canopyOf(o) : null;
+    if (!casts(o) && !cover) continue;
     if (o.type === 'shape') {
       const s: ShapeObject = o;
-      const h = heightOf(s);
+      const h = heightOf(s) + (cover ? 0 : bases.get(s.id) ?? 0);
       const i0 = Math.max(0, Math.floor((s.x - minX) / cell));
       const i1 = Math.min(nx - 1, Math.ceil((s.x + s.w - minX) / cell));
       const j0 = Math.max(0, Math.floor((s.y - minY) / cell));
       const j1 = Math.min(ny - 1, Math.ceil((s.y + s.h - minY) / cell));
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
-          if (pointInShape({ x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell }, s)) raise(i, j, h);
+          if (!pointInShape({ x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell }, s)) continue;
+          if (!cover) raise(i, j, h);
+          else if (cover.hi > hi[j * nx + i]) {
+            lo[j * nx + i] = cover.lo;
+            hi[j * nx + i] = cover.hi;
+            if (cover.hi > tallest) tallest = cover.hi;
+          }
         }
     } else {
       const l: LineObject = o;
@@ -130,9 +143,9 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
   const per = stepMin / 60;
   if (tallest === 0) {
     for (let k = 0; k < hours.length; k++) hours[k] = near[k] ? samples.length * per : -1;
-    return { x0: minX, y0: minY, cell, nx, ny, hours, hm, near, tallest };
+    return { x0: minX, y0: minY, cell, nx, ny, hours, hm, near, lo, hi, tallest };
   }
-  const map: ShadeMap = { x0: minX, y0: minY, cell, nx, ny, hours, hm, near, tallest };
+  const map: ShadeMap = { x0: minX, y0: minY, cell, nx, ny, hours, hm, near, lo, hi, tallest };
   const lit = new Uint8Array(nx * ny);
   for (const s of samples) {
     litMask(map, s, lit);
@@ -151,14 +164,17 @@ function rayOf(m: ShadeMap, s: SunSample) {
 
 /** Whether nothing taller blocks the line from cell (i, j) toward the sun. */
 function cellLit(m: ShadeMap, i: number, j: number, dx: number, dy: number, tan: number, steps: number): boolean {
-  const { nx, ny, cell, hm } = m;
+  const { nx, ny, cell, hm, lo, hi } = m;
   const own = hm[j * nx + i];
-  for (let n = 1; n <= steps; n++) {
+  for (let n = 0; n <= steps; n++) {
     const d = n * cell;
     const ci = Math.floor(i + 0.5 + (dx * d) / cell);
     const cj = Math.floor(j + 0.5 + (dy * d) / cell);
     if (ci < 0 || cj < 0 || ci >= nx || cj >= ny) break;
-    if (hm[cj * nx + ci] > own + d * tan) return false;
+    const k = cj * nx + ci;
+    if (n > 0 && hm[k] > own + d * tan) return false;
+    // The ray crosses a roof's slab somewhere within this cell.
+    if (hi[k] > 0 && own + (d + cell / 2) * tan >= lo[k] && own + Math.max(0, d - cell / 2) * tan <= hi[k]) return false;
   }
   return true;
 }

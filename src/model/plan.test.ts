@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GROUND_HEIGHT, heightOf, isGround, surfaceOf, type ShapeObject } from './plan';
+import { GROUND_HEIGHT, basesOf, drawOrder, heightOf, isGround, surfaceOf, type ShapeObject } from './plan';
 
 const shape = (label: string): ShapeObject => ({ id: 'a', type: 'shape', kind: 'rect', x: 0, y: 0, w: 1, h: 1, label, surface: 'plain', locked: false });
 
@@ -18,5 +18,23 @@ describe('ground shapes', () => {
     expect(isGround(shape('backgrounds'))).toBe(false);
     expect(surfaceOf(shape('brick wall'))).toBe('plain');
     expect(heightOf(shape('ground'))).toBe(GROUND_HEIGHT);
+  });
+});
+
+describe('layers and raised shapes', () => {
+  const at = (id: string, over: Partial<ShapeObject>): ShapeObject => ({ ...shape(''), id, w: 4, h: 4, ...over });
+  it('stacks a higher layer on top of what it overlaps', () => {
+    const gravel = at('g', { surface: 'gravel', height: 0.1 });
+    const brick = at('b', { surface: 'brick', height: 0.05, layer: 1 });
+    expect(basesOf([brick, gravel]).get('b')).toBeCloseTo(0.1);
+    expect(basesOf([brick, { ...gravel, x: 10 }]).get('b')).toBe(0);
+  });
+  it('uses raised over stacking and defaults roofs to 8 ft', () => {
+    expect(basesOf([at('r', { surface: 'roof' })]).get('r')).toBeCloseTo(2.44);
+    expect(basesOf([at('p', { raised: 3, layer: 1 })]).get('p')).toBe(3);
+  });
+  it('paints by layer, ground first within a layer', () => {
+    const order = drawOrder([at('a', { layer: 1 }), at('b', { label: 'ground' }), at('c', {})]).map((s) => s.id);
+    expect(order).toEqual(['b', 'c', 'a']);
   });
 });
