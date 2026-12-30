@@ -218,7 +218,7 @@ export const MODELS: ModelDef[] = [
   { id: 'greenhouse', keywords: ['greenhouse', 'green house', 'glasshouse', 'hothouse'], size: [3, 4, 2.8], build: greenhouse },
   { id: 'shed', keywords: ['shed', 'workshop', 'storage'], size: [2.6, 2.3, 2.6], build: shed },
   { id: 'pergola', keywords: ['pergola', 'arbor', 'arbour', 'gazebo', 'pavilion'], size: [3.5, 3.5, 2.7], build: pergola },
-  { id: 'fire pit', keywords: ['fire pit', 'firepit', 'fireplace', 'fire bowl'], size: [1.3, 1.3, 0.7], build: firePit },
+  { id: 'fire pit', keywords: ['fire pit', 'firepit', 'fire bowl'], size: [1.3, 1.3, 0.7], build: firePit },
   { id: 'grill', keywords: ['grill', 'bbq', 'barbecue', 'barbeque', 'smoker'], size: [1.3, 0.6, 1.4], build: grill },
   { id: 'picnic table', keywords: ['picnic', 'table', 'dining'], size: [1.8, 1.5, 0.8], build: table },
   { id: 'bench', keywords: ['bench', 'seat', 'swing'], size: [1.8, 0.55, 0.95], build: bench },

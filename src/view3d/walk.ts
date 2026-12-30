@@ -39,7 +39,7 @@ import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, typ
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
 import { plantKit } from './plants';
-import { loadAsset, resolveAsset, sizeOf } from './polyhaven';
+import { canUpgrade, loadAsset, resolveAsset, sizeOf } from './polyhaven';
 import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
 
 const EYE = 1.7;
@@ -265,7 +265,6 @@ function buildModel(s: ShapeObject, def: ModelDef): Group {
 }
 
 /** Surfaces that are ground cover or planting, never furniture, so labels there skip catalog lookup. */
-const FLAT_SURFACES = new Set(['mulch', 'soil', 'water', 'foliage', 'turf', 'paving', 'cement', 'gravel', 'wood', 'rock', 'brick', 'flagstone']);
 const PLANTER_ID = 'planter_box_01';
 const PLANTER_LABEL = /planter|raised bed|garden (bed|box)|window box/i;
 const isBed = (s: ShapeObject) => (s.surface === 'mulch' || s.surface === 'soil') && !(s.w < 0.3 || s.h < 0.3);
@@ -661,7 +660,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     scene.add(spin(obj, s));
     if (pergola || shell) continue;
     const planter = !def && (isBed(s) || PLANTER_LABEL.test(s.label));
-    if (planter || (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface))) upgradeFromPolyHaven(s, obj, planter);
+    if (planter || (!def && canUpgrade(s.label, s.surface))) upgradeFromPolyHaven(s, obj, planter);
   }
   for (const o of plan.objects) {
     if (o.type !== 'line' || (o.height ?? 0) <= 0) continue;

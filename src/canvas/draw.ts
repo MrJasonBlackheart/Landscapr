@@ -84,7 +84,15 @@ export function drawObjects(
     // Topmost (and the selected) shape claims its label spot first; labels of shapes beneath step aside.
     const taken: Box[] = [];
     const order = drawOrder(shapes).reverse().sort((a, b) => +(b.id === single?.id) - +(a.id === single?.id));
-    for (const s of order) shapeLabel(ctx, view, s, unit, c, s.id === single?.id, taken);
+    const named: ShapeObject[] = [];
+    for (const s of order) {
+      const text = s.label.trim().toLowerCase();
+      // Overlapping shapes with the same name (e.g. duplicates) share a single label.
+      const dup = text !== '' && s.id !== single?.id && named.some((o) => o.label.trim().toLowerCase() === text && boundsHit(o, s));
+      if (dup) continue;
+      named.push(s);
+      shapeLabel(ctx, view, s, unit, c, s.id === single?.id, taken);
+    }
   }
 
   for (const o of picked) {
@@ -202,7 +210,7 @@ function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c:
   else ctx.ellipse(p.x + w / 2, p.y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
   if (!outlineOnly) {
     const alpha = ctx.globalAlpha;
-    ctx.globalAlpha = alpha * 0.8;
+    ctx.globalAlpha = alpha * 0.5;
     ctx.fillStyle = c.surfaces[surfaceOf(s)];
     ctx.fill();
     ctx.globalAlpha = alpha;
@@ -212,6 +220,7 @@ function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c:
   ctx.stroke();
 }
 
+const boundsHit = (a: ShapeObject, b: ShapeObject) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 type Box = { x0: number; y0: number; x1: number; y1: number };
 const hits = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 

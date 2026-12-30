@@ -15,7 +15,7 @@ describe('modelFor', () => {
   });
 });
 
-import { matchAsset } from './polyhaven';
+import { canUpgrade, matchAsset } from './polyhaven';
 
 describe('matchAsset', () => {
   const cat = [
@@ -37,5 +37,23 @@ describe('matchAsset', () => {
     expect(matchAsset('BBQ', c)?.id).toBe('kettle_grill');
     expect(matchAsset('couch', c)?.id).toBe('sofa_01');
     expect(matchAsset('spaceship', c)).toBeNull();
+  });
+});
+
+describe('Poly Haven guards', () => {
+  const cat = [
+    { id: 'wooden_barrel', name: 'Wooden Barrel', tags: ['garage', 'roof', 'rock'] },
+    { id: 'stone_fire_pit', name: 'Stone Fire Pit', tags: ['fireplace'] },
+  ] as never;
+  it('does not match on tags alone', () => {
+    expect(matchAsset('Garage', cat)).toBeNull();
+    expect(matchAsset('Roof', cat)).toBeNull();
+    expect(matchAsset('Fireplace', cat)).toBeNull();
+  });
+  it('keeps structures and chosen surfaces on built-ins', () => {
+    expect(canUpgrade('Garage', 'plain')).toBe(false);
+    expect(canUpgrade('Roof', 'roof')).toBe(false);
+    expect(canUpgrade('Fireplace', 'brick')).toBe(false);
+    expect(canUpgrade('Chair', 'plain')).toBe(true);
   });
 });

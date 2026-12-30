@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const API = 'https://api.polyhaven.com';
 const MAX_POLYS = 60000;
 const CATALOG_KEY = 'landscapr.polyhaven.catalog.v2';
-const LIBRARY_KEY = 'landscapr.library.v1';
+const LIBRARY_KEY = 'landscapr.library.v2';
 const CATALOG_TTL = 7 * 24 * 3600 * 1000;
 
 export interface Asset {
@@ -88,7 +88,8 @@ function matchByTags(want: string[], catalog: Asset[]): Asset | null {
         break;
       }
     }
-    if (score < 0) continue;
+    // Tags alone are too weak: at least one label word must appear in the asset's name.
+    if (score < 3) continue;
     score -= name.size * 0.1;
     if (!best || score > best.score) best = { a, score };
   }
@@ -196,4 +197,12 @@ export function loadAsset(id: string): Promise<Group> {
 export function sizeOf(g: Group): [number, number, number] {
   const s = new Box3().setFromObject(g).getSize(new Vector3());
   return [s.x, s.z, s.y];
+}
+
+const STRUCTURAL = /\b(house|home|garage|roof|wall|fence|shed|barn|cabin|deck|patio|pergola|fireplace|chimney|building)\b/i;
+const BUILT_IN_SURFACES = new Set(['plain']);
+
+/** Whether an unmodelled shape may be swapped for a Poly Haven model: only generic surfaces, never structures. */
+export function canUpgrade(label: string, surface: string): boolean {
+  return label.trim() !== '' && BUILT_IN_SURFACES.has(surface) && !STRUCTURAL.test(label);
 }
