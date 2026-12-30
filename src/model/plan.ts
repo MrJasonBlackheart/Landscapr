@@ -98,6 +98,8 @@ export interface ShapeObject {
   raised?: number;
   /** Stacking order, lowest first (default 0). A shape on a higher layer sits on top of the lower-layer shapes it overlaps. */
   layer?: number;
+  /** Degrees clockwise (as seen on the plan) about the shape's center; missing = 0. */
+  rot?: number;
   locked: boolean;
 }
 
@@ -164,7 +166,11 @@ export function drawOrder<T extends ShapeObject>(shapes: T[]): T[] {
     .map((e) => e.s);
 }
 
-const overlaps = (a: ShapeObject, b: ShapeObject) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const overlaps = (a: ShapeObject, b: ShapeObject) => {
+  const p = boundsOf(a);
+  const q = boundsOf(b);
+  return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+};
 
 /** Height of each shape's underside in 3D: its raised value, or for a higher layer the top of the lower-layer shapes it overlaps. */
 export function basesOf(shapes: ShapeObject[]): Map<string, number> {
@@ -192,6 +198,16 @@ export function surfaceOf(s: ShapeObject): Surface {
   if (l.includes('rock') || l.includes('stone')) return 'rock';
   if (l.includes('grass') || l.includes('turf') || l.includes('lawn')) return 'turf';
   return 'soil';
+}
+
+/** Axis-aligned box (meters) enclosing a shape, including its rotation. */
+export function boundsOf(s: ShapeObject): { x0: number; y0: number; x1: number; y1: number } {
+  const r = ((s.rot ?? 0) * Math.PI) / 180;
+  const ex = (Math.abs(Math.cos(r)) * s.w + Math.abs(Math.sin(r)) * s.h) / 2;
+  const ey = (Math.abs(Math.sin(r)) * s.w + Math.abs(Math.cos(r)) * s.h) / 2;
+  const cx = s.x + s.w / 2;
+  const cy = s.y + s.h / 2;
+  return { x0: cx - ex, y0: cy - ey, x1: cx + ex, y1: cy + ey };
 }
 
 /** Optional photo under the grid for tracing. The image itself lives in IndexedDB. */

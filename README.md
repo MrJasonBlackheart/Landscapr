@@ -71,3 +71,7 @@ In 3D, a shape whose label contains a known word (e.g. "greenhouse", "bbq", "oak
 ## Saving and sharing
 
 Plans autosave in the browser. The Project panel has **Open** (pick a saved plan), **Save**, **Save as**, **+** (new plan), a share icon (copies a link that opens as an editable copy) and a trash icon (delete). Links hold the whole plan in the URL (no backend), so large plans make long links and background photos are not included. Icon-only buttons use `IconButton` in `src/ui/components.ts`.
+
+## Rotating shapes
+
+Select a shape and drag the round handle above it (hold Shift for 15° steps), or type an angle in Rotation (°). The angle (`rot`, degrees clockwise) is saved with the plan and applies to hit-testing, shadows, the Light map and the 3D walkthrough.

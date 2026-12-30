@@ -33,6 +33,7 @@ import {
   LineBasicMaterial,
   BufferGeometry,
 } from 'three';
+import { rotateAbout } from '../model/geometry';
 import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
@@ -105,8 +106,9 @@ function buildGround(ponds: ShapeObject[]): Mesh {
   const shape = new Shape([new Vector2(-R, -R), new Vector2(R, -R), new Vector2(R, R), new Vector2(-R, R)]);
   for (const p of ponds) {
     // Shape space is (x, -z) after the rotation below.
-    const pts = ellipsePoints(p.x + p.w / 2, -(p.y + p.h / 2), p.w / 2, p.h / 2);
-    shape.holes.push(new Path(pts.map((q) => new Vector2(q.x, q.y))));
+    const c = { x: p.x + p.w / 2, y: p.y + p.h / 2 };
+    const pts = ellipsePoints(c.x, c.y, p.w / 2, p.h / 2).map((q) => rotateAbout(q, c, ((p.rot ?? 0) * Math.PI) / 180));
+    shape.holes.push(new Path(pts.map((q) => new Vector2(q.x, -q.y))));
   }
   const geo = new ShapeGeometry(shape);
   geo.rotateX(-Math.PI / 2);
@@ -418,6 +420,20 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
   setSun(defaultSun(), 12 * 60, 0);
 
   let stopped = false;
+  /** Puts a shape's 3D object under a pivot at its center so the plan's rotation carries over. */
+  const spin = (obj: Object3D, s: ShapeObject): Object3D => {
+    if (!s.rot) return obj;
+    const pivot = new Group();
+    const cx = s.x + s.w / 2;
+    const cz = s.y + s.h / 2;
+    pivot.position.set(cx, 0, cz);
+    pivot.rotation.y = (-s.rot * Math.PI) / 180;
+    obj.position.x -= cx;
+    obj.position.z -= cz;
+    pivot.add(obj);
+    return pivot;
+  };
+
   /** Swaps a placeholder for a matching Poly Haven model once it has downloaded; failures keep the placeholder. */
   const upgradeFromPolyHaven = (s: ShapeObject, placeholder: Object3D, planter: boolean) => {
     void (async () => {
@@ -445,9 +461,9 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
         }
         if (stopped) return;
         if (bed) placeholder.children[0].visible = false; // keep the vegetables, swap only the box
-        else scene.remove(placeholder);
+        else placeholder.parent?.remove(placeholder);
         group.position.y = bases.get(s.id) ?? 0;
-        scene.add(group);
+        scene.add(spin(group, s));
       } catch {
         /* offline or unavailable: keep the placeholder */
       }
@@ -465,7 +481,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     if (ground) {
       const sheet = buildGroundSheet(s);
       sheet.position.y += bases.get(raw.id) ?? 0;
-      scene.add(sheet);
+      scene.add(spin(sheet, s));
       continue;
     }
     const water = s.surface === 'water' && s.kind === 'ellipse';
@@ -485,7 +501,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
               ? buildBox(s)
               : buildDisc(s);
     obj.position.y += bases.get(s.id) ?? 0;
-    scene.add(obj);
+    scene.add(spin(obj, s));
     if (pergola) continue;
     const planter = !def && (isBed(s) || PLANTER_LABEL.test(s.label));
     if (planter || (!def && s.label.trim() && !FLAT_SURFACES.has(s.surface))) upgradeFromPolyHaven(s, obj, planter);

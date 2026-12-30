@@ -1,4 +1,4 @@
-import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, placeShape } from '../model/geometry';
+import { HANDLES, closedShapes, dist, formatArea, formatLength, handlePos, placeShape, rotateHandlePos, ROTATE_GAP_PX } from '../model/geometry';
 import { PRESETS, drawOrder, gridMeters, isGround, surfaceOf, type Background, type LineObject, type Plan, type Pt, type ShapeObject, type Surface, type View } from '../model/plan';
 import type { EditorState } from '../store/store';
 import { gridLevel, worldToScreen } from './viewport';
@@ -93,6 +93,20 @@ export function drawObjects(
   }
   if (single?.type === 'shape' && !single.locked) {
     for (const h of HANDLES) square(ctx, sp(handlePos(single, h)), c.selection);
+    const top = sp(handlePos(single, 'n'));
+    const knob = sp(rotateHandlePos(single, ROTATE_GAP_PX / view.zoom));
+    ctx.strokeStyle = c.selection;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(knob.x, knob.y);
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(knob.x, knob.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   if (editor.marquee) {
@@ -158,7 +172,15 @@ function drawShape(ctx: CanvasRenderingContext2D, view: View, s: ShapeObject, c:
   const w = s.w * view.zoom;
   const h = s.h * view.zoom;
   ctx.beginPath();
-  if (s.kind === 'rect') ctx.rect(p.x, p.y, w, h);
+  if (s.rot) {
+    const m = ctx.getTransform();
+    ctx.translate(p.x + w / 2, p.y + h / 2);
+    ctx.rotate((s.rot * Math.PI) / 180);
+    ctx.translate(-w / 2, -h / 2);
+    if (s.kind === 'rect') ctx.rect(0, 0, w, h);
+    else ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.setTransform(m);
+  } else if (s.kind === 'rect') ctx.rect(p.x, p.y, w, h);
   else ctx.ellipse(p.x + w / 2, p.y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
   if (!outlineOnly) {
     const alpha = ctx.globalAlpha;

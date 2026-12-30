@@ -1,5 +1,8 @@
 import {
   HANDLES,
+  ROTATE_GAP_PX,
+  angleToward,
+  rotateHandlePos,
   distToSegment,
   handlePos,
   moveVertex,
@@ -26,6 +29,7 @@ const isTyping = (t: EventTarget | null) =>
 
 type Drag =
   | { kind: 'vertex'; at: Pt }
+  | { kind: 'rotate'; id: string }
   | { kind: 'resize'; id: string; handle: Handle }
   | { kind: 'move'; start: Pt; origin: PlanObject[]; ids: string[] }
   | { kind: 'background'; start: Pt; x: number; y: number }
@@ -140,6 +144,12 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
           return;
         }
       } else {
+        const knob = rotateHandlePos(only, ROTATE_GAP_PX / store.view.zoom);
+        if (Math.hypot(knob.x - w.x, knob.y - w.y) <= tol) {
+          drag = { kind: 'rotate', id: only.id };
+          el.setPointerCapture(e.pointerId);
+          return;
+        }
         const handle = HANDLES.find((h) => {
           const p = handlePos(only, h);
           return Math.hypot(p.x - w.x, p.y - w.y) <= tol;
@@ -226,6 +236,17 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
           drag = { kind: 'vertex', at: to };
         }
       }
+    } else if (drag?.kind === 'rotate') {
+      const { id } = drag;
+      const w = worldAt(e);
+      setObjects(
+        objects().map((o) => {
+          if (o.id !== id || o.type !== 'shape') return o;
+          let deg = angleToward(o, w);
+          if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+          return { ...o, rot: Math.round(deg) % 360 };
+        }),
+      );
     } else if (drag?.kind === 'resize') {
       const { id, handle } = drag;
       const to = snapAt(e);

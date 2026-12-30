@@ -1,5 +1,5 @@
 import { pointInShape } from './model/geometry';
-import { basesOf, canopyOf, heightOf, type LineObject, type PlanObject, type ShapeObject } from './model/plan';
+import { basesOf, boundsOf, canopyOf, heightOf, type LineObject, type PlanObject, type ShapeObject } from './model/plan';
 import { sunAt, type SunSettings } from './sun';
 
 /** Things shorter than this (beds, paving, lawn) don't cast shade that matters. */
@@ -50,7 +50,7 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
   if (!objects.length) return null;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const o of objects) {
-    const pts = o.type === 'shape' ? [{ x: o.x, y: o.y }, { x: o.x + o.w, y: o.y + o.h }] : [o.a, o.b];
+    const pts = o.type === 'shape' ? (({ x0, y0, x1, y1 }) => [{ x: x0, y: y0 }, { x: x1, y: y1 }])(boundsOf(o)) : [o.a, o.b];
     for (const p of pts) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
       minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
@@ -74,10 +74,11 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
     if (h > tallest) tallest = h;
   };
   const markShape = (s: ShapeObject) => {
-    const i0 = Math.max(0, Math.floor((s.x - minX) / cell));
-    const i1 = Math.min(nx - 1, Math.ceil((s.x + s.w - minX) / cell));
-    const j0 = Math.max(0, Math.floor((s.y - minY) / cell));
-    const j1 = Math.min(ny - 1, Math.ceil((s.y + s.h - minY) / cell));
+    const bb = boundsOf(s);
+    const i0 = Math.max(0, Math.floor((bb.x0 - minX) / cell));
+    const i1 = Math.min(nx - 1, Math.ceil((bb.x1 - minX) / cell));
+    const j0 = Math.max(0, Math.floor((bb.y0 - minY) / cell));
+    const j1 = Math.min(ny - 1, Math.ceil((bb.y1 - minY) / cell));
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++)
         if (pointInShape({ x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell }, s)) near[j * nx + i] = 1;
@@ -113,10 +114,11 @@ export function computeShade(objects: PlanObject[], samples: SunSample[], stepMi
     if (o.type === 'shape') {
       const s: ShapeObject = o;
       const h = heightOf(s) + (cover ? 0 : bases.get(s.id) ?? 0);
-      const i0 = Math.max(0, Math.floor((s.x - minX) / cell));
-      const i1 = Math.min(nx - 1, Math.ceil((s.x + s.w - minX) / cell));
-      const j0 = Math.max(0, Math.floor((s.y - minY) / cell));
-      const j1 = Math.min(ny - 1, Math.ceil((s.y + s.h - minY) / cell));
+      const bb = boundsOf(s);
+      const i0 = Math.max(0, Math.floor((bb.x0 - minX) / cell));
+      const i1 = Math.min(nx - 1, Math.ceil((bb.x1 - minX) / cell));
+      const j0 = Math.max(0, Math.floor((bb.y0 - minY) / cell));
+      const j1 = Math.min(ny - 1, Math.ceil((bb.y1 - minY) / cell));
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
           if (!pointInShape({ x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell }, s)) continue;

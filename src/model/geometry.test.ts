@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { closedShapes, calibrateBackground, formatArea, formatLength, moveVertex, pointInShape, resizeShape, segmentTouchesRect, snap } from './geometry';
-import type { LineObject, ShapeObject } from './plan';
+import { angleToward, closedShapes, calibrateBackground, formatArea, formatLength, handlePos, moveVertex, pointInShape, resizeShape, segmentTouchesRect, snap } from './geometry';
+import { boundsOf, type LineObject, type ShapeObject } from './plan';
 
 const line = (id: string, a: [number, number], b: [number, number], chain = 'c', locked = false): LineObject => ({
   id,
@@ -64,5 +64,26 @@ describe('geometry', () => {
     expect(closedShapes(moved)).toHaveLength(1);
     const locked = [...square().slice(0, 2), line('3', [2, 3], [0, 0], 'c', true)];
     expect(moveVertex(locked, { x: 0, y: 0 }, { x: 1, y: 1 })).toBeNull();
+  });
+});
+
+describe('rotated shapes', () => {
+  const box = { id: 'a', type: 'shape', kind: 'rect', x: 0, y: 0, w: 4, h: 2, label: '', surface: 'plain', locked: false, rot: 90 } as const;
+
+  it('hit-tests, bounds and handles follow the rotation', () => {
+    expect(pointInShape({ x: 2, y: 1.9 }, box)).toBe(true);
+    expect(pointInShape({ x: 3.5, y: 1 }, box)).toBe(false);
+    const b = boundsOf(box);
+    expect([b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 100) / 100)).toEqual([1, -1, 3, 3]);
+    const e = handlePos(box, 'e');
+    expect([Math.round(e.x * 100) / 100, Math.round(e.y * 100) / 100]).toEqual([2, 3]);
+  });
+
+  it('resizing keeps the opposite edge fixed and derives the angle from the pointer', () => {
+    const r = resizeShape(box, 'e', { x: 2, y: 4 }, 0.5);
+    const w = handlePos(r, 'w');
+    expect([Math.round(w.x * 100) / 100, Math.round(w.y * 100) / 100]).toEqual([2, -1]);
+    expect(r.w).toBe(5);
+    expect(Math.round(angleToward({ ...box, rot: 0 }, { x: 5, y: 1 }))).toBe(90);
   });
 });

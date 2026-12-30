@@ -1,4 +1,4 @@
-import { UNITS, type Background, type LineObject, type PlanObject, type Preset, type Pt, type ShapeObject, type Unit } from './plan';
+import { UNITS, boundsOf, type Background, type LineObject, type PlanObject, type Preset, type Pt, type ShapeObject, type Unit } from './plan';
 
 export const snap = (v: number, step: number): number => Math.round(v / step) * step;
 export const snapPt = (p: Pt, step: number): Pt => ({ x: snap(p.x, step), y: snap(p.y, step) });
@@ -98,13 +98,41 @@ export function moveVertex(lines: LineObject[], from: Pt, to: Pt): LineObject[] 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
+const rad = (s: ShapeObject) => ((s.rot ?? 0) * Math.PI) / 180;
+const centerOf = (s: ShapeObject): Pt => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 });
+
+/** Rotate p about c by `a` radians (clockwise on the plan, since y points down). */
+export function rotateAbout(p: Pt, c: Pt, a: number): Pt {
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const dx = p.x - c.x;
+  const dy = p.y - c.y;
+  return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
+}
+
 export function handlePos(s: ShapeObject, h: Handle): Pt {
   const x = h.includes('w') ? s.x : h.includes('e') ? s.x + s.w : s.x + s.w / 2;
   const y = h.includes('n') ? s.y : h.includes('s') ? s.y + s.h : s.y + s.h / 2;
-  return { x, y };
+  return rotateAbout({ x, y }, centerOf(s), rad(s));
+}
+
+/** Screen pixels between the top edge and the rotate handle. */
+export const ROTATE_GAP_PX = 26;
+
+/** Where the rotate handle sits: `gap` meters beyond the middle of the top edge. */
+export function rotateHandlePos(s: ShapeObject, gap: number): Pt {
+  return rotateAbout({ x: s.x + s.w / 2, y: s.y - gap }, centerOf(s), rad(s));
+}
+
+/** Angle in degrees (0-360, clockwise from "up") of the rotate handle when dragged to `to`. */
+export function angleToward(s: ShapeObject, to: Pt): number {
+  const c = centerOf(s);
+  const deg = (Math.atan2(to.x - c.x, c.y - to.y) * 180) / Math.PI;
+  return ((deg % 360) + 360) % 360;
 }
 
 export function pointInShape(p: Pt, s: ShapeObject): boolean {
+  if (s.rot) p = rotateAbout(p, centerOf(s), -rad(s));
   if (s.kind === 'rect') return p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h;
   const rx = s.w / 2;
   const ry = s.h / 2;
@@ -112,16 +140,18 @@ export function pointInShape(p: Pt, s: ShapeObject): boolean {
 }
 
 export function shapeTouchesRect(s: ShapeObject, p: Pt, q: Pt): boolean {
-  return (
-    s.x <= Math.max(p.x, q.x) &&
-    s.x + s.w >= Math.min(p.x, q.x) &&
-    s.y <= Math.max(p.y, q.y) &&
-    s.y + s.h >= Math.min(p.y, q.y)
-  );
+  const b = boundsOf(s);
+  return b.x0 <= Math.max(p.x, q.x) && b.x1 >= Math.min(p.x, q.x) && b.y0 <= Math.max(p.y, q.y) && b.y1 >= Math.min(p.y, q.y);
 }
 
 /** Drag `handle` to the (snapped) point `to`; the opposite edges stay put and the box keeps at least one `step`. */
 export function resizeShape(s: ShapeObject, handle: Handle, to: Pt, step: number): ShapeObject {
+  if (s.rot) {
+    const c = centerOf(s);
+    const local = resizeShape({ ...s, rot: 0 }, handle, rotateAbout(to, c, -rad(s)), step);
+    const moved = rotateAbout(centerOf(local), c, rad(s));
+    return { ...local, rot: s.rot, x: moved.x - local.w / 2, y: moved.y - local.h / 2 };
+  }
   let x0 = s.x;
   let y0 = s.y;
   let x1 = s.x + s.w;
