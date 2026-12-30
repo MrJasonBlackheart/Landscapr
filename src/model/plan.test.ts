@@ -33,6 +33,10 @@ describe('layers and raised shapes', () => {
     expect(basesOf([at('r', { surface: 'roof' })]).get('r')).toBeCloseTo(2.44);
     expect(basesOf([at('p', { raised: 3, layer: 1 })]).get('p')).toBe(3);
   });
+  it('paints raised shapes above lower ones regardless of creation order', () => {
+    const order = drawOrder([at('overhang', { raised: 2.4 }), at('cement', { surface: 'cement' })]).map((s) => s.id);
+    expect(order).toEqual(['cement', 'overhang']);
+  });
   it('paints by layer, ground first within a layer', () => {
     const order = drawOrder([at('a', { layer: 1 }), at('b', { label: 'ground' }), at('c', {})]).map((s) => s.id);
     expect(order).toEqual(['b', 'c', 'a']);

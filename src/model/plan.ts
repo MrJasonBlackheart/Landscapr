@@ -189,11 +189,11 @@ export function canopyOf(s: ShapeObject): { lo: number; hi: number } | null {
   return isPergola(s) ? { lo: h * 0.9, hi: h } : null;
 }
 
-/** Shapes in paint order: by layer, with ground shapes under the others on the same layer. */
+/** Shapes in paint order: by layer, then elevation (raised shapes above ones at ground level), then ground under the rest, then creation order. */
 export function drawOrder<T extends ShapeObject>(shapes: T[]): T[] {
   return shapes
     .map((s, i) => ({ s, i }))
-    .sort((a, b) => (a.s.layer ?? 0) - (b.s.layer ?? 0) || +!isGround(a.s) - +!isGround(b.s) || a.i - b.i)
+    .sort((a, b) => (a.s.layer ?? 0) - (b.s.layer ?? 0) || raisedOf(a.s) - raisedOf(b.s) || +!isGround(a.s) - +!isGround(b.s) || a.i - b.i)
     .map((e) => e.s);
 }
 
