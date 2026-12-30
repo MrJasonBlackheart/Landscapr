@@ -254,6 +254,19 @@ function buildPlant(s: ShapeObject): Group {
 }
 
 /** Places a label-matched model over the shape's footprint, replacing the generated shape. */
+/** Surfaces the user can apply to a model; plain keeps the model's own materials. */
+const RETEXTURE = new Set(['mulch', 'soil', 'gravel', 'paving', 'wood', 'turf', 'rock', 'brick', 'flagstone', 'cement']);
+
+/** Replaces every material under `root` with the shape's surface texture so the user's material always wins. */
+function applySurface(root: Object3D, s: ShapeObject): void {
+  if (!RETEXTURE.has(s.surface)) return;
+  const tile = tileOf(s.surface);
+  const rep = Math.max(1, Math.max(s.w, s.h) / tile);
+  root.traverse((o) => {
+    if (o instanceof Mesh) o.material = surfaceMaterial(s.surface as TextureKind, rep, rep, '#ffffff', 0.3);
+  });
+}
+
 function buildModel(s: ShapeObject, def: ModelDef): Group {
   const [nw, nd, nh] = def.size;
   const sx = s.w / nw;
@@ -270,6 +283,7 @@ function buildModel(s: ShapeObject, def: ModelDef): Group {
       o.receiveShadow = true;
     }
   });
+  applySurface(inner, s);
   g.add(inner);
   return g;
 }
@@ -592,7 +606,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose
     void (async () => {
       busy(1);
       try {
-        const id = planter ? PLANTER_ID : (await resolveAsset(s.label))?.id;
+        const id = planter ? PLANTER_ID : (await resolveAsset(s.label, s.surface))?.id;
         if (!id) return;
         const first = await loadAsset(id);
         if (stopped) return;
@@ -612,6 +626,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose
         const group = new Group();
         for (let i = 0; i < n; i++) {
           const inner = i === 0 ? first : await loadAsset(id);
+          if (!planter) applySurface(inner, s);
           inner.scale.set(turn ? sz : sx, sy, turn ? sx : sz);
           if (turn) inner.rotation.y = Math.PI / 2;
           inner.position.set(s.x + cw / 2 + (alongX ? i * cw : 0), 0, s.y + ch / 2 + (alongX ? 0 : i * ch));

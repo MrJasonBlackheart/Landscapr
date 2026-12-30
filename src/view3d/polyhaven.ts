@@ -73,6 +73,17 @@ export function matchAsset(label: string, catalog: Asset[]): Asset | null {
   return matchByTags(want, catalog);
 }
 
+/** Like `matchAsset`, but prefers models made of the chosen material (a brick fireplace over a plain one). */
+export function matchAssetFor(label: string, material: string, catalog: Asset[]): Asset | null {
+  const m = stem(norm(material));
+  if (material && material !== 'plain') {
+    const made = catalog.filter((a) => [...words(a.name), ...(a.tags ?? []).flatMap(words)].includes(m));
+    const hit = matchAsset(label, made);
+    if (hit) return hit;
+  }
+  return matchAsset(label, catalog);
+}
+
 /** Looser pass: every label word (or one of its synonyms) must appear in the asset's name or tags; names weigh more. */
 function matchByTags(want: string[], catalog: Asset[]): Asset | null {
   let best: { a: Asset; score: number } | null = null;
@@ -137,12 +148,13 @@ function readLibrary(): Record<string, Asset> {
  * The user's object library: labels already matched to a Poly Haven model. Known labels resolve instantly and
  * offline; new ones are matched against the catalog once and remembered.
  */
-export async function resolveAsset(label: string): Promise<Asset | null> {
-  const key = labelKey(label);
-  if (!key) return null;
+export async function resolveAsset(label: string, material = 'plain'): Promise<Asset | null> {
+  const base = labelKey(label);
+  if (!base) return null;
+  const key = material === 'plain' ? base : `${base}|${material}`;
   const lib = readLibrary();
   if (lib[key]) return lib[key];
-  const hit = matchAsset(label, await catalog());
+  const hit = matchAssetFor(label, material, await catalog());
   if (hit) {
     try {
       localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...readLibrary(), [key]: { id: hit.id, name: hit.name } }));

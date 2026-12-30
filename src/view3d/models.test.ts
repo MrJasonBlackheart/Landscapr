@@ -15,7 +15,7 @@ describe('modelFor', () => {
   });
 });
 
-import { canUpgrade, matchAsset } from './polyhaven';
+import { canUpgrade, matchAssetFor, matchAsset } from './polyhaven';
 
 describe('matchAsset', () => {
   const cat = [
@@ -52,6 +52,14 @@ describe('Poly Haven guards', () => {
   });
   it('finds a fireplace as a masonry heater, not a fire pit', () => {
     expect(matchAsset('Fireplace', cat)?.id).toBe('masonry_heater');
+  });
+  it('prefers a model made of the chosen material', () => {
+    const c = [
+      { id: 'fireplace_plain', name: 'Fireplace Plain', tags: ['stone'] },
+      { id: 'fireplace_brick', name: 'Brick Fireplace', tags: [] },
+    ];
+    expect(matchAssetFor('Fireplace', 'brick', c)?.id).toBe('fireplace_brick');
+    expect(matchAssetFor('Fireplace', 'wood', c)?.id).not.toBeUndefined();
   });
   it('keeps structures and chosen surfaces on built-ins', () => {
     expect(canUpgrade('Garage', 'plain')).toBe(false);
