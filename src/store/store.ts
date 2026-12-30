@@ -58,6 +58,9 @@ export class Store {
     this.currentId = idx.current;
     this.plan = loadPlan(this.currentId);
     addEventListener('pagehide', () => this.flush());
+    addEventListener('beforeunload', () => this.flush());
+    document.addEventListener('visibilitychange', () => document.hidden && this.flush());
+    setInterval(() => this.dirty && this.flush(), 30000);
     // A pointer drag is one undo step; other edits within half a second (typing, nudging) merge.
     addEventListener('pointerdown', () => ((this.gesture = true), (this.gestureLogged = false)), true);
     addEventListener('pointerup', () => (this.gesture = false), true);
@@ -191,14 +194,18 @@ export class Store {
     this.listeners.forEach((l) => l());
   }
 
+  private dirty = false;
+
   private changed(): void {
     this.listeners.forEach((l) => l());
     clearTimeout(this.saveTimer);
+    this.dirty = true;
     this.saveTimer = window.setTimeout(() => this.flush(), 300);
   }
 
   flush(): void {
     clearTimeout(this.saveTimer);
+    this.dirty = false;
     if (this.readOnly) return;
     savePlan(this.currentId, this.plan);
   }

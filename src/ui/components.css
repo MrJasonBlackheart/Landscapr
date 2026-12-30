@@ -146,3 +146,18 @@
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
+
+.ui-toast {
+  position: fixed;
+  bottom: var(--space-6, 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-2, 8px) var(--space-4, 16px);
+  background: var(--color-text, #1c1c1e);
+  color: #fff;
+  border-radius: var(--radius-md, 8px);
+  box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.2));
+  font-size: 13px;
+  z-index: 1000;
+  pointer-events: none;
+}

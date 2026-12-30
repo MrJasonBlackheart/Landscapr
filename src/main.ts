@@ -12,7 +12,7 @@ import { clearImage, loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
 import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, sunSamples, type ShadeMap } from './shade';
 import { makeShareLink, readShareLink } from './store/share';
-import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle } from './ui/components';
+import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle, toast } from './ui/components';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -153,9 +153,12 @@ const flash = (btn: HTMLButtonElement, text: string, label: string) => {
 };
 const shareBtn = IconButton('Copy share link', ICONS.share, async () => {
   const link = await makeShareLink(store.name, store.plan, 'edit');
-  await navigator.clipboard.writeText(link).catch(() => prompt('Copy this link', link));
-  shareBtn.title = 'Link copied';
-  setTimeout(() => (shareBtn.title = 'Copy share link'), 1500);
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Link copied');
+  } catch {
+    prompt('Copy this link', link);
+  }
 });
 const saveBtn: HTMLButtonElement = Button('Save', () => {
   if (store.readOnly) switchTo(() => store.keepCopy());

@@ -248,7 +248,7 @@ export function LockToggle(title: string, checked: boolean, onChange: (v: boolea
 const svg = (d: string) => `<svg viewBox="0 0 24 24">${d}</svg>`;
 export const ICONS = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
-  share: svg('<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8l6.4-3.6M8.3 13.2l6.4 3.6"/>'),
+  share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H17"/>'),
   trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
 };
 
@@ -265,4 +265,14 @@ export function IconButton(label: string, icon: string, onClick: () => void, opt
     b.blur();
   });
   return b;
+}
+
+/** Brief, self-dismissing message at the bottom of the screen. */
+export function toast(text: string): void {
+  const t = document.createElement('div');
+  t.className = 'ui-toast';
+  t.setAttribute('role', 'status');
+  t.textContent = text;
+  document.body.append(t);
+  setTimeout(() => t.remove(), 1800);
 }

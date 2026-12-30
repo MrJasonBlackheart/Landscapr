@@ -43,17 +43,21 @@ describe('matchAsset', () => {
 describe('Poly Haven guards', () => {
   const cat = [
     { id: 'wooden_barrel', name: 'Wooden Barrel', tags: ['garage', 'roof', 'rock'] },
+    { id: 'masonry_heater', name: 'Scandinavian Masonry Heater', tags: ['fireplace'] },
     { id: 'stone_fire_pit', name: 'Stone Fire Pit', tags: ['fireplace'] },
   ] as never;
   it('does not match on tags alone', () => {
     expect(matchAsset('Garage', cat)).toBeNull();
     expect(matchAsset('Roof', cat)).toBeNull();
-    expect(matchAsset('Fireplace', cat)).toBeNull();
+  });
+  it('finds a fireplace as a masonry heater, not a fire pit', () => {
+    expect(matchAsset('Fireplace', cat)?.id).toBe('masonry_heater');
   });
   it('keeps structures and chosen surfaces on built-ins', () => {
     expect(canUpgrade('Garage', 'plain')).toBe(false);
     expect(canUpgrade('Roof', 'roof')).toBe(false);
-    expect(canUpgrade('Fireplace', 'brick')).toBe(false);
+    expect(canUpgrade('Fireplace', 'brick')).toBe(true);
+    expect(canUpgrade('Wall', 'brick')).toBe(false);
     expect(canUpgrade('Chair', 'plain')).toBe(true);
   });
 });

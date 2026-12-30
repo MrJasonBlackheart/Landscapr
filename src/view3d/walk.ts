@@ -34,7 +34,9 @@ import {
   BufferGeometry,
 } from 'three';
 import { openingFrame, rotateAbout, shapeEdge } from '../model/geometry';
-import { wallPieces } from './openings';
+import { openingSize, wallPieces } from './openings';
+
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
@@ -403,7 +405,8 @@ function buildOpenWall(
   const cx = (t: number) => a.x + ux * t + nx * inset;
   const cz = (t: number) => a.y + uz * t + nz * inset;
   const rot = -Math.atan2(dz, dx);
-  const cuts = openings.map((o) => ({ t: o.t, w: o.w, sill: Math.min(o.sill, H), height: Math.min(o.height, H - Math.min(o.sill, H)) }));
+  const sizes = openings.map((o) => openingSize(o, len, H));
+  const cuts = openings.map((o, i) => ({ t: num(o.t, len / 2), ...sizes[i] }));
   for (const pc of wallPieces(len, H, cuts)) {
     const pl = pc.t1 - pc.t0;
     const ph = pc.y1 - pc.y0;
@@ -415,10 +418,9 @@ function buildOpenWall(
     g.add(m);
   }
   openings.forEach((o, i) => {
-    const w = Math.min(o.w, len);
-    const t = Math.min(Math.max(o.t, w / 2), len - w / 2);
-    const c = cuts[i];
-    const model = buildOpeningModel(o, w, c.height, c.sill);
+    const { w, sill, height } = sizes[i];
+    const t = Math.min(Math.max(num(o.t, len / 2), w / 2), len - w / 2);
+    const model = buildOpeningModel(o, w, height, sill);
     model.position.set(cx(t), 0, cz(t));
     model.rotation.y = rot;
     g.add(model);

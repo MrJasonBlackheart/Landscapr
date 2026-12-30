@@ -33,3 +33,15 @@ export function wallPieces(len: number, H: number, cuts: Cut[]): Piece[] {
   add(at, len, 0, H);
   return out;
 }
+
+const DEFAULTS = { door: { w: 0.91, height: 2.03, sill: 0 }, window: { w: 1.2, height: 1.2, sill: 0.9 }, gate: { w: 1, height: 1.2, sill: 0 } };
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+/** The one size an opening is cut and filled at, clamped to the wall and with missing or invalid values defaulted. */
+export function openingSize(o: { kind: keyof typeof DEFAULTS; w: number; height: number; sill: number }, len: number, H: number) {
+  const d = DEFAULTS[o.kind] ?? DEFAULTS.gate;
+  const w = Math.min(Math.max(num(o.w, d.w), 0.05), len);
+  const sill = Math.min(Math.max(num(o.sill, d.sill), 0), H);
+  const height = Math.max(Math.min(Math.max(num(o.height, d.height), 0.05), H - sill), 0);
+  return { w, sill, height };
+}

@@ -31,6 +31,7 @@ const SYNONYMS: Record<string, string[]> = {
   garbage: ['trash', 'bin'],
   bin: ['trash', 'garbage'],
   firepit: ['fire pit'],
+  fireplace: ['masonry heater', 'heater'],
   umbrella: ['parasol'],
   lamp: ['light', 'lantern'],
   lantern: ['lamp', 'light'],
@@ -199,10 +200,10 @@ export function sizeOf(g: Group): [number, number, number] {
   return [s.x, s.z, s.y];
 }
 
-const STRUCTURAL = /\b(house|home|garage|roof|wall|fence|shed|barn|cabin|deck|patio|pergola|fireplace|chimney|building)\b/i;
-const BUILT_IN_SURFACES = new Set(['plain']);
+const STRUCTURAL = /\b(house|home|garage|roof|wall|fence|shed|barn|cabin|deck|patio|pergola|chimney|building)\b/i;
+const PLANTING_OR_COVER = new Set(['roof', 'siding', 'water', 'mulch', 'soil', 'turf', 'foliage']);
 
-/** Whether an unmodelled shape may be swapped for a Poly Haven model: only generic surfaces, never structures. */
+/** Whether an unmodelled shape may be swapped for a Poly Haven model when one matches: never structures, roofs, siding, water or planting. */
 export function canUpgrade(label: string, surface: string): boolean {
-  return label.trim() !== '' && BUILT_IN_SURFACES.has(surface) && !STRUCTURAL.test(label);
+  return label.trim() !== '' && !PLANTING_OR_COVER.has(surface) && !STRUCTURAL.test(label);
 }
