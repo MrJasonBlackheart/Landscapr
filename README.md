@@ -75,3 +75,5 @@ Plans autosave in the browser. The Project panel has **Open** (pick a saved plan
 ## Rotating shapes
 
 Select a shape and drag the round handle above it (hold Shift for 15° steps), or type an angle in Rotation (°). The angle (`rot`, degrees clockwise) is saved with the plan and applies to hit-testing, shadows, the Light map and the 3D walkthrough.
+
+Option (Alt)+click selects the object beneath the topmost one at that point; repeat to cycle down the stack and wrap.

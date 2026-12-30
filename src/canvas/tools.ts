@@ -92,6 +92,16 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     return shapesAt[shapesAt.length - 1];
   }
 
+  /** Everything under p, topmost first: lines, then shapes in reverse paint order. */
+  function stackAt(p: Pt): PlanObject[] {
+    const tol = HIT_PX / store.view.zoom;
+    const lines = objects()
+      .filter((o): o is LineObject => o.type === 'line' && distToSegment(p, o.a, o.b) <= tol)
+      .sort((a, b) => distToSegment(p, a.a, a.b) - distToSegment(p, b.a, b.b));
+    const shapes = drawOrder(objects().filter((o): o is ShapeObject => o.type === 'shape' && pointInShape(p, o))).reverse();
+    return [...lines, ...shapes];
+  }
+
   function startMove(e: PointerEvent) {
     const ids = store.editor.selectedIds;
     if (!objects().some((o) => ids.includes(o.id) && !o.locked)) return;
@@ -159,6 +169,15 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
           el.setPointerCapture(e.pointerId);
           return;
         }
+      }
+    }
+    if (e.altKey) {
+      // Option-click walks down the stack under the cursor, wrapping back to the top.
+      const stack = stackAt(w);
+      if (stack.length) {
+        const at = Math.max(0, selectedIds.length === 1 ? stack.findIndex((o) => o.id === selectedIds[0]) : 0);
+        store.setEditor({ selectedIds: [stack[(at + 1) % stack.length].id] });
+        return;
       }
     }
     const hit = hitObject(w);
