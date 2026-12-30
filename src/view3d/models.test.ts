@@ -28,4 +28,14 @@ describe('matchAsset', () => {
     expect(matchAsset('ceramic pot', cat)?.id).toBe('ceramic_pot');
     expect(matchAsset('Patio', cat)).toBeNull();
   });
+  it('falls back to synonyms and tags', () => {
+    const c = [
+      { id: 'stone_fire_pit', name: 'Stone Fire Pit', tags: ['outdoor'] },
+      { id: 'kettle_grill', name: 'Kettle Grill', tags: ['barbecue', 'outdoor'] },
+      { id: 'sofa_01', name: 'Sofa 01', tags: ['furniture', 'couch'] },
+    ];
+    expect(matchAsset('BBQ', c)?.id).toBe('kettle_grill');
+    expect(matchAsset('couch', c)?.id).toBe('sofa_01');
+    expect(matchAsset('spaceship', c)).toBeNull();
+  });
 });

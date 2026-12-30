@@ -80,6 +80,10 @@ Click **Door**, **Window** or **Gate** in Objects, then click a house edge (rect
 
 Cmd+Z undoes and Shift+Cmd+Z redoes, without limit per open plan; a drag is one step and edits within half a second merge. Arrow keys nudge the selection by one snap step (Shift: 10x; a tenth of a grid square when snap is off). Doors, windows and gates are always drawn closed.
 
+## Auto object library
+
+Label a shape with anything the app has no built-in model for (e.g. "trash can", "bbq") and 3D looks it up in Poly Haven's CC0 catalog (names, tags and common synonyms), downloads the best match and swaps it in, scaled to the shape and turned to lie along its long side. Matches are saved in your browser's object library (`landscapr.library.v1`) so later uses are instant; a small spinner shows while models load, and no match or offline keeps the plain extruded shape. Code: `src/view3d/polyhaven.ts`.
+
 ## Rotating shapes
 
 Select a shape and drag the round handle above it (hold Shift for 15° steps), or type an angle in Rotation (°). The angle (`rot`, degrees clockwise) is saved with the plan and applies to hit-testing, shadows, the Light map and the 3D walkthrough.

@@ -302,3 +302,24 @@
 .ui-menu__item[aria-current] {
   color: var(--color-accent);
 }
+
+.ui-spinner {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: ui-spin 0.8s linear infinite;
+  pointer-events: none;
+}
+.ui-spinner[hidden] {
+  display: none;
+}
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

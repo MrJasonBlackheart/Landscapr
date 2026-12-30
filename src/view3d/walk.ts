@@ -39,7 +39,7 @@ import { basesOf, heightOf, isGround, isPergola, surfaceOf, type LineObject, typ
 import { defaultSun, sunAt, type SunSettings } from '../sun';
 import { modelFor, type ModelDef } from './models';
 import { plantKit } from './plants';
-import { catalog, loadAsset, matchAsset, sizeOf } from './polyhaven';
+import { loadAsset, resolveAsset, sizeOf } from './polyhaven';
 import { TILE, disposeTextures, surfaceTexture, type TextureKind } from './textures';
 
 const EYE = 1.7;
@@ -565,15 +565,32 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     return pivot;
   };
 
+  // A small spinner while models download.
+  const spinner = document.createElement('div');
+  spinner.className = 'ui-spinner';
+  spinner.hidden = true;
+  spinner.setAttribute('role', 'status');
+  spinner.setAttribute('aria-label', 'Loading models');
+  canvas.parentElement?.append(spinner);
+  let pending = 0;
+  const busy = (d: number) => {
+    pending += d;
+    spinner.hidden = pending <= 0 || stopped;
+  };
+
   /** Swaps a placeholder for a matching Poly Haven model once it has downloaded; failures keep the placeholder. */
   const upgradeFromPolyHaven = (s: ShapeObject, placeholder: Object3D, planter: boolean) => {
     void (async () => {
+      busy(1);
       try {
-        const id = planter ? PLANTER_ID : matchAsset(s.label, await catalog())?.id;
+        const id = planter ? PLANTER_ID : (await resolveAsset(s.label))?.id;
         if (!id) return;
         const first = await loadAsset(id);
         if (stopped) return;
-        const [nw, nd, nh] = sizeOf(first);
+        let [nw, nd, nh] = sizeOf(first);
+        // Turn long models to lie along the footprint's long side.
+        const turn = !planter && ((nw > nd * 1.3 && s.h > s.w * 1.3) || (nd > nw * 1.3 && s.w > s.h * 1.3));
+        if (turn) [nw, nd] = [nd, nw];
         // Beds longer than the box repeat it along their long side instead of stretching it.
         const alongX = s.w >= s.h;
         const n = planter ? Math.max(1, Math.round((alongX ? s.w : s.h) / (alongX ? nw : nd))) : 1;
@@ -586,7 +603,8 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
         const group = new Group();
         for (let i = 0; i < n; i++) {
           const inner = i === 0 ? first : await loadAsset(id);
-          inner.scale.set(sx, sy, sz);
+          inner.scale.set(turn ? sz : sx, sy, turn ? sx : sz);
+          if (turn) inner.rotation.y = Math.PI / 2;
           inner.position.set(s.x + cw / 2 + (alongX ? i * cw : 0), 0, s.y + ch / 2 + (alongX ? 0 : i * ch));
           group.add(inner);
         }
@@ -597,6 +615,8 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
         scene.add(spin(group, s));
       } catch {
         /* offline or unavailable: keep the placeholder */
+      } finally {
+        busy(-1);
       }
     })();
   };
@@ -754,6 +774,7 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt): Wal
     setSun,
     stop() {
       stopped = true;
+      spinner.remove();
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('keydown', kd);

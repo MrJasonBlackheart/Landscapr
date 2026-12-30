@@ -8,13 +8,47 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
  */
 const API = 'https://api.polyhaven.com';
 const MAX_POLYS = 60000;
-const CATALOG_KEY = 'landscapr.polyhaven.catalog.v1';
+const CATALOG_KEY = 'landscapr.polyhaven.catalog.v2';
+const LIBRARY_KEY = 'landscapr.library.v1';
 const CATALOG_TTL = 7 * 24 * 3600 * 1000;
 
 export interface Asset {
   id: string;
   name: string;
+  /** Poly Haven tags and categories, used when the name alone doesn't match. */
+  tags?: string[];
 }
+
+/** Everyday words people label things with, mapped to what Poly Haven calls them. */
+const SYNONYMS: Record<string, string[]> = {
+  bbq: ['grill', 'barbecue'],
+  barbeque: ['grill', 'barbecue'],
+  barbecue: ['grill', 'bbq'],
+  grill: ['barbecue', 'bbq'],
+  couch: ['sofa'],
+  sofa: ['couch'],
+  trash: ['garbage', 'bin', 'dustbin'],
+  garbage: ['trash', 'bin'],
+  bin: ['trash', 'garbage'],
+  firepit: ['fire pit'],
+  umbrella: ['parasol'],
+  lamp: ['light', 'lantern'],
+  lantern: ['lamp', 'light'],
+  bench: ['seat', 'seating'],
+  chair: ['seat', 'seating'],
+  planter: ['pot', 'plant pot'],
+  pot: ['planter'],
+  shed: ['hut', 'cabin'],
+  mailbox: ['postbox', 'letterbox'],
+  table: ['desk'],
+  bike: ['bicycle'],
+  car: ['vehicle'],
+  hydrant: ['fire hydrant'],
+  boulder: ['rock', 'stone'],
+  fountain: ['statue'],
+  swing: ['seat'],
+  barrel: ['drum'],
+};
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const stem = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
@@ -34,6 +68,30 @@ export function matchAsset(label: string, catalog: Asset[]): Asset | null {
     const score = (hit / want.length) * 10 - have.length;
     if (!best || score > best.score) best = { a, score };
   }
+  if (best) return best.a;
+  return matchByTags(want, catalog);
+}
+
+/** Looser pass: every label word (or one of its synonyms) must appear in the asset's name or tags; names weigh more. */
+function matchByTags(want: string[], catalog: Asset[]): Asset | null {
+  let best: { a: Asset; score: number } | null = null;
+  for (const a of catalog) {
+    const name = new Set(words(a.name.replace(/\d+/g, '')));
+    const tags = new Set((a.tags ?? []).flatMap(words));
+    let score = 0;
+    for (const w of want) {
+      const alts = [w, ...(SYNONYMS[w] ?? []).flatMap(words)];
+      if (alts.some((x) => name.has(x))) score += 3;
+      else if (alts.some((x) => tags.has(x))) score += 1;
+      else {
+        score = -1;
+        break;
+      }
+    }
+    if (score < 0) continue;
+    score -= name.size * 0.1;
+    if (!best || score > best.score) best = { a, score };
+  }
   return best?.a ?? null;
 }
 
@@ -48,10 +106,10 @@ export function catalog(): Promise<Asset[]> {
     }
     const res = await fetch(`${API}/assets?t=models`);
     if (!res.ok) throw new Error('catalog');
-    const all = (await res.json()) as Record<string, { name: string; polycount?: number }>;
+    const all = (await res.json()) as Record<string, { name: string; polycount?: number; tags?: string[]; categories?: string[] }>;
     const items = Object.entries(all)
       .filter(([, v]) => (v.polycount ?? 0) <= MAX_POLYS)
-      .map(([id, v]) => ({ id, name: v.name }));
+      .map(([id, v]) => ({ id, name: v.name, tags: [...(v.categories ?? []), ...(v.tags ?? [])] }));
     try {
       localStorage.setItem(CATALOG_KEY, JSON.stringify({ at: Date.now(), items }));
     } catch {
@@ -61,6 +119,36 @@ export function catalog(): Promise<Asset[]> {
   })();
   catalogP.catch(() => (catalogP = null));
   return catalogP;
+}
+
+const labelKey = (label: string) => words(label).join(' ');
+
+function readLibrary(): Record<string, Asset> {
+  try {
+    return JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? '{}') as Record<string, Asset>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The user's object library: labels already matched to a Poly Haven model. Known labels resolve instantly and
+ * offline; new ones are matched against the catalog once and remembered.
+ */
+export async function resolveAsset(label: string): Promise<Asset | null> {
+  const key = labelKey(label);
+  if (!key) return null;
+  const lib = readLibrary();
+  if (lib[key]) return lib[key];
+  const hit = matchAsset(label, await catalog());
+  if (hit) {
+    try {
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...readLibrary(), [key]: { id: hit.id, name: hit.name } }));
+    } catch {
+      /* storage full: the match still works this session */
+    }
+  }
+  return hit;
 }
 
 interface FileEntry {
