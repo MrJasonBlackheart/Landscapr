@@ -100,7 +100,7 @@ function schedule() {
 store.subscribe(schedule);
 new ResizeObserver(resize).observe(canvas);
 const { isPanning } = attachInput(canvas, store);
-const tools = attachTools(canvas, store, isPanning);
+const tools = attachTools(canvas, store, isPanning, () => lightOn);
 
 const s = store.plan.settings;
 const update = (patch: Partial<typeof s>) =>
@@ -594,6 +594,7 @@ const shadeToggle = Toggle('Time', false, (v) => {
 });
 const lightToggle = Toggle('Map', false, (v) => {
   lightOn = v;
+  if (v) store.setEditor({ selectedIds: [], marquee: null, draft: null, placing: null, hover: null });
   heatLegend.hidden = !v;
   if (!v) sunPop.hidden = true;
   refreshSunPanel();

@@ -48,13 +48,13 @@ export function drawObjects(
   const sp = (p: Pt) => worldToScreen(view, p.x, p.y);
   const shapes = plan.objects.filter((o): o is ShapeObject => o.type === 'shape');
   const lines = plan.objects.filter((o): o is LineObject => o.type === 'line');
-  const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));
+  const picked = outlineOnly ? [] : plan.objects.filter((o) => editor.selectedIds.includes(o.id));
   const single = picked.length === 1 ? picked[0] : undefined;
 
-  for (const s of drawOrder(shapes)) drawShape(ctx, view, s, c, editor.selectedIds.includes(s.id), outlineOnly);
+  for (const s of drawOrder(shapes)) drawShape(ctx, view, s, c, !outlineOnly && editor.selectedIds.includes(s.id), outlineOnly);
 
   for (const l of lines) {
-    const selected = editor.selectedIds.includes(l.id);
+    const selected = !outlineOnly && editor.selectedIds.includes(l.id);
     const a = sp(l.a);
     const b = sp(l.b);
     ctx.strokeStyle = selected ? c.selection : c.object;
@@ -65,10 +65,10 @@ export function drawObjects(
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
     ctx.setLineDash([]);
-    segmentLabel(ctx, a, b, formatLength(dist(l.a, l.b), unit), c, c.object);
+    if (!outlineOnly) segmentLabel(ctx, a, b, formatLength(dist(l.a, l.b), unit), c, c.object);
   }
 
-  for (const s of closedShapes(lines)) {
+  for (const s of outlineOnly ? [] : closedShapes(lines)) {
     const pts = s.points.map(sp);
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);

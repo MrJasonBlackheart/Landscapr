@@ -40,7 +40,7 @@ type Drag =
   | { kind: 'marquee'; base: string[] };
 
 /** Select / line / place / calibrate tools, all locked to the visible grid. */
-export function attachTools(el: HTMLElement, store: Store, isPanning: () => boolean) {
+export function attachTools(el: HTMLElement, store: Store, isPanning: () => boolean, frozen: () => boolean = () => false) {
   let drag: Drag | null = null;
 
   const objects = () => store.plan.objects;
@@ -140,7 +140,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   let clipboard: PlanObject[] = [];
   let pasteCount = 0;
   addEventListener('keydown', (e) => {
-    if (el.hidden || isTyping(e.target)) return;
+    if (el.hidden || frozen() || isTyping(e.target)) return;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'x') {
       if (!store.editor.selectedIds.length) return;
       e.preventDefault();
@@ -238,7 +238,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   }
 
   el.addEventListener('pointerdown', (e) => {
-    if (isPanning() || e.button !== 0) return;
+    if (frozen() || isPanning() || e.button !== 0) return;
     const { tool, draft, placing, calibration } = store.editor;
 
     if (tool === 'line') {
@@ -282,7 +282,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   });
 
   el.addEventListener('pointermove', (e) => {
-    if (isPanning()) return;
+    if (frozen() || isPanning()) return;
     const { tool } = store.editor;
     if (drag?.kind === 'vertex') {
       const to = snapAt(e);
@@ -356,7 +356,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   });
 
   el.addEventListener('dblclick', (e) => {
-    if (store.editor.tool !== 'select' || isPanning()) return;
+    if (frozen() || store.editor.tool !== 'select' || isPanning()) return;
     const hit = hitObject(worldAt(e));
     if (hit?.type === 'shape') {
       store.setEditor({ selectedIds: [hit.id] });
@@ -374,7 +374,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   }
 
   addEventListener('keydown', (e) => {
-    if (el.hidden || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (el.hidden || frozen() || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'v') setTool('select');
     else if (e.key === 'l') setTool('line');
     else if (e.key.startsWith('Arrow') && store.editor.selectedIds.length) {
