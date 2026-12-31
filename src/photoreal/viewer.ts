@@ -3,6 +3,7 @@ import type { Store } from '../store/store';
 import { Button, toast } from '../ui/components';
 import { bearing } from './equirect';
 import { previewPano } from './panos';
+import { loadRender } from './renders';
 
 const FOV_MIN = 30;
 const FOV_MAX = 100;
@@ -57,10 +58,12 @@ export function openViewer(store: Store, startId: string): void {
     spinner.hidden = false;
     renderMarks();
     try {
-      const url = await previewPano(store.plan, vp);
+      const made = await loadRender(vp.id);
+      const url = made ? URL.createObjectURL(made) : await previewPano(store.plan, vp);
       if (mine !== token || dead) return;
       const tex = await loader.loadAsync(url);
       if (mine !== token || dead) return tex.dispose();
+      if (made) URL.revokeObjectURL(url);
       tex.colorSpace = SRGBColorSpace;
       mat.map?.dispose();
       mat.map = tex;

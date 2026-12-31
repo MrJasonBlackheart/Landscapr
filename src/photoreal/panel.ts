@@ -1,6 +1,7 @@
 import { withoutViewpoint, type PhotoRef } from '../model/plan';
 import type { Store } from '../store/store';
 import { deletePhoto, loadPhoto, savePhoto } from '../store/photos';
+import { generateRender, getPrompt, setPrompt } from './renders';
 import { Button, ICONS, IconButton, Panel, Segmented, Select, TextInput } from '../ui/components';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -76,9 +77,15 @@ export function createPhotorealPanel(store: Store, placeViewpoint: () => void): 
     return cell;
   }
 
+  const style = TextInput(getPrompt(store.currentId), (t) => setPrompt(styleFor, t), 'Describe the look');
   let vpSig = '';
   let photoSig = '';
+  let styleFor = store.currentId;
   function refresh() {
+    if (styleFor !== store.currentId) {
+      styleFor = store.currentId;
+      style.el.value = getPrompt(styleFor);
+    }
     const { viewpoints = [], photos = [] } = store.plan;
     // The name inputs are rebuilt only when viewpoints are added or removed, so typing is never interrupted.
     const ids = viewpoints.map((v) => v.id).join();
@@ -91,7 +98,7 @@ export function createPhotorealPanel(store: Store, placeViewpoint: () => void): 
           const name = TextInput(v.name, (t) =>
             store.setPlan({ ...store.plan, viewpoints: store.plan.viewpoints?.map((x) => (x.id === v.id ? { ...x, name: t } : x)) }),
           );
-          row.append(name.el, IconButton('View 360°', ICONS.eye, () => import('./viewer').then((m) => m.openViewer(store, v.id))), IconButton('Delete viewpoint', ICONS.trash, () => store.setPlan(withoutViewpoint(store.plan, v.id)), { variant: 'danger' }));
+          row.append(name.el, IconButton('Generate photoreal', ICONS.spark, () => generateRender(store.plan, store.currentId, v, style.el.value)), IconButton('View 360°', ICONS.eye, () => import('./viewer').then((m) => m.openViewer(store, v.id))), IconButton('Delete viewpoint', ICONS.trash, () => store.setPlan(withoutViewpoint(store.plan, v.id)), { variant: 'danger' }));
           return row;
         }),
       );
@@ -107,6 +114,7 @@ export function createPhotorealPanel(store: Store, placeViewpoint: () => void): 
     'Photoreal',
     Button('Add viewpoint', placeViewpoint),
     vpList,
+    style.el,
     kinds.el,
     Button('Add photos', () => file.click()),
     photoGrid,
