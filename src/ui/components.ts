@@ -3,14 +3,57 @@ import './controls.css';
 
 /** Small DOM component helpers. Styling lives in components.css and only uses tokens. */
 
+const COLLAPSE_KEY = 'landscapr:collapsed';
+const closed = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+};
+
+/** Title row with a right-aligned chevron that collapses everything else in `el`. The open/closed state is remembered per title. */
+function collapsible(el: HTMLElement, title: string, children: HTMLElement[]): HTMLElement {
+  const h = document.createElement('h2');
+  h.className = 'ui-panel__title';
+  const label = document.createElement('span');
+  label.textContent = title;
+  const chev = document.createElement('button');
+  chev.type = 'button';
+  chev.className = 'ui-panel__chevron';
+  chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+  const set = (shut: boolean) => {
+    el.classList.toggle('ui-panel--closed', shut);
+    chev.setAttribute('aria-expanded', String(!shut));
+    chev.setAttribute('aria-label', `${shut ? 'Expand' : 'Collapse'} ${title}`);
+  };
+  set(closed().includes(title));
+  chev.addEventListener('click', () => {
+    const shut = !el.classList.contains('ui-panel--closed');
+    set(shut);
+    const rest = closed().filter((t) => t !== title);
+    try {
+      localStorage.setItem(COLLAPSE_KEY, JSON.stringify(shut ? [...rest, title] : rest));
+    } catch {
+      /* not remembered */
+    }
+  });
+  h.append(chev, label);
+  el.append(h, ...children);
+  return el;
+}
+
 export function Panel(title: string, ...children: HTMLElement[]): HTMLElement {
   const el = document.createElement('section');
   el.className = 'ui-panel';
-  const h = document.createElement('h2');
-  h.className = 'ui-panel__title';
-  h.textContent = title;
-  el.append(h, ...children);
-  return el;
+  return collapsible(el, title, children);
+}
+
+/** A titled, collapsible group inside a panel (no box of its own). */
+export function Section(title: string, ...children: HTMLElement[]): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'ui-section';
+  return collapsible(el, title, children);
 }
 
 export function Field(label: string, control: HTMLElement): HTMLElement {

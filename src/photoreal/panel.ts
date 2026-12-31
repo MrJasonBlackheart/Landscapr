@@ -1,13 +1,13 @@
-import { withoutViewpoint, type PhotoRef } from '../model/plan';
+import { withoutViewpoint, type Pt, type PhotoRef } from '../model/plan';
 import type { Store } from '../store/store';
 import { deletePhoto, loadPhoto, savePhoto } from '../store/photos';
 import { generateRender, getPrompt, setPrompt } from './renders';
-import { Button, ICONS, IconButton, Panel, Segmented, Select, TextInput } from '../ui/components';
+import { Button, ICONS, IconButton, Panel, Section, Segmented, Select, TextInput } from '../ui/components';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /** Viewpoints and reference photos for the photoreal render. Loaded on demand. */
-export function createPhotorealPanel(store: Store, placeViewpoint: () => void): { el: HTMLElement; refresh(): void } {
+export function createPhotorealPanel(store: Store, placeViewpoint: () => void, center: () => Pt): { el: HTMLElement; refresh(): void } {
   const vpList = document.createElement('div');
   vpList.className = 'ui-list';
   const photoGrid = document.createElement('div');
@@ -115,11 +115,14 @@ export function createPhotorealPanel(store: Store, placeViewpoint: () => void): 
     Button('Add viewpoint', placeViewpoint),
     vpList,
     style.el,
-    kinds.el,
-    Button('Add photos', () => file.click()),
-    photoGrid,
-    file,
+    Section('Photos', kinds.el, Button('Add photos', () => file.click()), photoGrid, file),
   );
   refresh();
+  // The assistant lives in this box, under Photos, and loads separately.
+  import('./chat').then(({ createChatPanel }) => {
+    const chat = createChatPanel(store, center);
+    el.append(chat.el);
+    store.subscribe(chat.refresh);
+  });
   return { el, refresh };
 }

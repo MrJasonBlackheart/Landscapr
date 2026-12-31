@@ -356,7 +356,6 @@ const bgPanel = Panel('Photo', addBtn, bgActions, opacityField, calBox, removeBt
 const SHOW_PHOTO_PANEL = false;
 
 const photoreal = document.createElement('div');
-const assistant = document.createElement('div');
 ui.append(
   projPanel,
   gridPanel,
@@ -364,18 +363,12 @@ ui.append(
   Panel('Objects', palette),
   selPanel,
   photoreal,
-  assistant,
   ...(SHOW_PHOTO_PANEL ? [bgPanel] : []),
 );
 import('./photoreal/panel').then(({ createPhotorealPanel }) => {
-  const pr = createPhotorealPanel(store, () => tools.setTool('place', VIEWPOINT));
+  const pr = createPhotorealPanel(store, () => tools.setTool('place', VIEWPOINT), () => screenToWorld(store.view, w / 2, h / 2));
   photoreal.replaceWith(pr.el);
   store.subscribe(pr.refresh);
-});
-import('./photoreal/chat').then(({ createChatPanel }) => {
-  const chat = createChatPanel(store, () => screenToWorld(store.view, w / 2, h / 2));
-  assistant.replaceWith(chat.el);
-  store.subscribe(chat.refresh);
 });
 
 const slider = Slider((t) => {

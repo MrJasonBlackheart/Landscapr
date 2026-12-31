@@ -1,6 +1,6 @@
 import { gridMeters, type Pt } from '../model/plan';
 import type { Store } from '../store/store';
-import { Button, Panel, TextInput } from '../ui/components';
+import { Button, Section, TextInput } from '../ui/components';
 import { applyOps, parseCommand, validateOps, type Parsed } from './ops';
 
 interface Msg {
@@ -100,7 +100,7 @@ export function createChatPanel(store: Store, center: () => Pt, respond: Respond
   const row = document.createElement('div');
   row.className = 'ui-inline';
   row.append(input.el, Button('Send', send));
-  const el = Panel('Assistant', log, row);
+  const el = Section('Assistant', log, row);
   load();
   return { el, refresh: load };
 }
