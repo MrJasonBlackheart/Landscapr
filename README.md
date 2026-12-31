@@ -89,3 +89,18 @@ Label a shape with anything the app has no built-in model for (e.g. "trash can",
 Select a shape and drag the round handle above it (hold Shift for 15° steps), or type an angle in Rotation (°). The angle (`rot`, degrees clockwise) is saved with the plan and applies to hit-testing, shadows, the Light map and the 3D walkthrough.
 
 Option (Alt)+click selects the object beneath the topmost one at that point; repeat to cycle down the stack and wrap.
+
+## Trace image
+
+Sidebar **Trace image**: upload an aerial, site photo or plan image and it renders under the grid in 2D only (never in 3D). Show/hide, opacity, rotate, Lock (prevents moving, rotating and re-scaling), Move.
+- **Set scale**: click two points on the image a known distance apart, enter the real distance, Apply. The image rescales about the first point so it matches the grid; the panel shows how wide the image now is. Re-run any time.
+- **Measure**: click two points to read the distance (use it to sanity-check a calibrated image).
+- The image is stored in IndexedDB per project (`background:<projectId>`); position, scale, rotation, opacity and visibility live in the plan. Share links never include the image (it can be large), so a shared view has the plan without the trace.
+
+## Plants
+
+Sidebar **Plants** (collapsible): search plus filters for type, sun, water, height, bloom month, edible, native only, and "My zone only". Expand a plant for details, **Show where it fits** (overlays the yard: solid green = sun hours inside its range, light = within an hour) or **Place in plan** (an ellipse sized to its spread, shown in 2D and 3D).
+In Map mode, clicking a spot shows "Top plants here" (growing-season average sun, zone and region) and **See all**, which opens the panel pre-filtered to that spot.
+- Climate: hardiness zone and average frost dates come from 10 years of daily lows (Open-Meteo archive), cached per ~10 km in localStorage; offline falls back to a latitude estimate marked "approx.". Region comes from OpenStreetMap Nominatim reverse lookup (US only).
+- Limits: the plant list (`src/plants/data.ts`, ~80 plants) is hand-curated and approximate; zones are computed, not from the official USDA map; "native" is region-level (8 US regions), not species-exact; the "fits" overlay uses the selected date's sun, the popup uses the growing-season average.
+- Licensing: Open-Meteo's free API is non-commercial (a paid plan or another source is needed when selling); Nominatim requires light use and attribution.

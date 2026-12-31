@@ -47,6 +47,16 @@ describe('geometry', () => {
     expect(r).toMatchObject({ x: 10, y: 10, width: 40 });
   });
 
+  it('keeps a rotated photo consistent when calibrating', () => {
+    const bg = { x: 0, y: 0, width: 10, aspect: 1, opacity: 1, rot: 30 };
+    const p0 = { x: 2, y: 3 };
+    const r = calibrateBackground(bg, p0, { x: 5, y: 7 }, 10);
+    expect(r.rot).toBe(30);
+    expect(r.width).toBe(20);
+    expect(r.x + r.width / 2).toBeCloseTo(p0.x + (5 - p0.x) * 2);
+    expect(r.y + (r.width * r.aspect) / 2).toBeCloseTo(p0.y + (5 - p0.y) * 2);
+  });
+
   it('formats lengths and areas in the chosen unit', () => {
     expect(formatLength(0.3048 * 12.5, 'ft')).toBe('12.5 ft');
     expect(formatArea(4, 'm')).toBe('4 m²');

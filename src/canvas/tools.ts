@@ -283,7 +283,7 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
       setObjects([...objects(), shape]);
       setTool('select');
       store.setEditor({ selectedIds: [shape.id] });
-    } else if (tool === 'calibrate') {
+    } else if (tool === 'calibrate' || tool === 'measure') {
       if (calibration.length < 2) store.setEditor({ calibration: [...calibration, worldAt(e)] });
     } else if (tool === 'bgmove') {
       const bg = store.plan.background;
@@ -356,8 +356,8 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
         .filter((o) => (o.type === 'line' ? segmentTouchesRect(o.a, o.b, a, b) : shapeTouchesRect(o as ShapeObject, a, b)))
         .map((o) => o.id);
       store.setEditor({ marquee: { a, b }, selectedIds: [...new Set([...drag.base, ...inside])] });
-    } else if (tool === 'line' || tool === 'place' || tool === 'calibrate') {
-      const p = tool === 'calibrate' || OPENINGS.some((o) => o.id === store.editor.placing) ? worldAt(e) : snapAt(e);
+    } else if (tool === 'line' || tool === 'place' || tool === 'calibrate' || tool === 'measure') {
+      const p = tool === 'calibrate' || tool === 'measure' || OPENINGS.some((o) => o.id === store.editor.placing) ? worldAt(e) : snapAt(e);
       const h = store.editor.hover;
       if (!h || !samePt(h, p, 1e-12)) store.setEditor({ hover: p });
     }

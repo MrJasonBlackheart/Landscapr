@@ -8,11 +8,15 @@ import { attachInput } from './canvas/input';
 import { attachTools } from './canvas/tools';
 import { drawBackground, drawObjects } from './canvas/draw';
 import { screenToWorld, sliderToZoom, worldToScreen, zoomAt, zoomToSlider } from './canvas/viewport';
-import { clearImage, loadImage, saveImage } from './store/image';
+import { loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
-import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, monthlyTop, monthlyFraction, sunSamples, type ShadeMap } from './shade';
+import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, monthlyTop, monthlyFraction, fitImage, sunSamples, type ShadeMap } from './shade';
+import { PLANTS, type Plant } from './plants/data';
+import { loadSite } from './plants/site';
+import { matchPlants, seasonHours } from './plants/match';
+import type { Site } from './plants/climate';
 import { makeShareLink, readShareLink } from './store/share';
-import { MIN_SIZE } from './model/geometry';
+import { MIN_SIZE, fitToGrid, snap as snapTo } from './model/geometry';
 import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle, toast } from './ui/components';
 
 const store = new Store();
@@ -69,13 +73,15 @@ let shadeMap: ShadeMap | null = null;
 let shadeBitmap: HTMLCanvasElement | null = null;
 let lightOn = false;
 let heatBitmap: HTMLCanvasElement | null = null;
+let fitPlant: Plant | null = null;
+let fitBitmap: HTMLCanvasElement | null = null;
 let queued = false;
 function schedule() {
   if (queued) return;
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const bg = SHOW_PHOTO_PANEL ? store.plan.background : null;
+    const bg = store.plan.background;
     const underlay = bg && bgImage ? () => drawBackground(ctx, dpr, store.view, bg, bgImage!) : undefined;
     drawGrid(ctx, w, h, dpr, store.view, gridMeters(store.plan.settings), colors, underlay);
     if (lightOn && shadeMap && heatBitmap) {
@@ -84,6 +90,14 @@ function schedule() {
       ctx.globalAlpha = 0.6;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(heatBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
+      ctx.globalAlpha = 1;
+    }
+    if (fitPlant && shadeMap && fitBitmap) {
+      const p = worldToScreen(store.view, shadeMap.x0, shadeMap.y0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 0.55;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(fitBitmap, p.x, p.y, shadeMap.nx * shadeMap.cell * store.view.zoom, shadeMap.ny * shadeMap.cell * store.view.zoom);
       ctx.globalAlpha = 1;
     }
     drawObjects(ctx, dpr, store.view, store.plan, store.editor, objectColors, lightOn);
@@ -120,7 +134,8 @@ const hints: Record<Tool, string> = {
   select: '',
   line: 'Click to place points. Click the last point or press Esc to finish. Click the first point to close a shape.',
   place: 'Click the canvas to place the shape. Esc cancels.',
-  calibrate: 'Click two points on the photo that are a known distance apart.',
+  calibrate: 'Click two points on the image that are a known distance apart.',
+  measure: 'Click two points to check the distance between them.',
   bgmove: 'Drag to move the photo.',
 };
 
@@ -219,8 +234,6 @@ function nextName() {
 function switchTo(fn: () => void) {
   fn();
   tools.setTool('select');
-  bgImage?.close();
-  bgImage = null;
 }
 
 // Palette
@@ -294,52 +307,64 @@ const selPanel = Panel('Selection', labelField, surfaceField, dims, rotRow, heig
 const selTitle = selPanel.querySelector('.ui-panel__title')!;
 addEventListener('landscapr:edit-label', () => label.el.focus());
 
-// Background (tracing photo)
+// Trace image: a photo under the grid, scaled with the calibrate tool.
 const file = document.createElement('input');
 file.type = 'file';
 file.accept = 'image/*';
 file.hidden = true;
+let bgFor = '';
+const patchBg = (patch: Partial<NonNullable<typeof store.plan.background>>) =>
+  store.plan.background && store.setPlan({ ...store.plan, background: { ...store.plan.background, ...patch } });
 file.addEventListener('change', async () => {
   const f = file.files?.[0];
   file.value = '';
   if (!f) return;
   const bmp = await createImageBitmap(f).catch(() => null);
-  if (!bmp) return;
+  if (!bmp) return toast('That image could not be read');
   const width = (w * 0.8) / store.view.zoom;
   const cx = (w / 2 - store.view.x) / store.view.zoom;
   const cy = (h / 2 - store.view.y) / store.view.zoom;
   const aspect = bmp.height / bmp.width;
   bgImage?.close();
   bgImage = bmp;
-  await saveImage(f);
+  bgFor = `${store.currentId}:1`;
+  await saveImage(store.currentId, f);
   store.setPlan({ ...store.plan, background: { x: cx - width / 2, y: cy - (width * aspect) / 2, width, aspect, opacity: 0.5 } });
 });
-const opacity = Slider(
-  (v) => store.plan.background && store.setPlan({ ...store.plan, background: { ...store.plan.background, opacity: v } }),
-  'Photo opacity',
-  { min: 0.1, max: 1, tick: false },
-);
+const opacity = Slider((v) => patchBg({ opacity: v }), 'Image opacity', { min: 0.1, max: 1, tick: false });
+const showToggle = Toggle('Show', true, (v) => patchBg({ hidden: !v }));
+const lockToggle = Toggle('Lock', false, (v) => {
+  patchBg({ locked: v });
+  if (v && ['calibrate', 'bgmove'].includes(store.editor.tool)) tools.setTool('select');
+});
+const rotInput = NumberInput(0, (v) => patchBg({ rot: normDeg(v) }), { signed: true, step: 1 });
 const dist0 = NumberInput(10, () => undefined, { min: 0 });
-const apply = Button('Apply', () => {
+const apply = Button('Apply scale', () => {
   const bg = store.plan.background;
   const [p0, p1] = store.editor.calibration;
   const real = Number(dist0.el.value) * unitM();
   if (!bg || !p0 || !p1 || !(real > 0)) return;
   store.setPlan({ ...store.plan, background: calibrateBackground(bg, p0, p1, real) });
   tools.setTool('select');
+  toast('Scale set');
 });
-const calField = Field('Real distance between the two points', dist0.el);
+const calLabel = document.createElement('span');
+const calField = Field('Real distance', dist0.el);
 const calBox = document.createElement('div');
 calBox.className = 'ui-stack';
-calBox.append(calField, apply);
-const addBtn = Button('Add photo', () => file.click());
-const scaleBtn = Button('Set scale', () => tools.setTool('calibrate'));
-const moveBtn = Button('Move', () => tools.setTool('bgmove'));
+calBox.append(calLabel, calField, apply);
+const measureOut = document.createElement('p');
+measureOut.className = 'ui-hint';
+const scaleOut = document.createElement('p');
+scaleOut.className = 'ui-hint';
+const addBtn = Button('Upload image', () => file.click());
+const scaleBtn = Button('Set scale', () => tools.setTool(store.editor.tool === 'calibrate' ? 'select' : 'calibrate'));
+const measureBtn = Button('Measure', () => tools.setTool(store.editor.tool === 'measure' ? 'select' : 'measure'));
+const moveBtn = Button('Move', () => tools.setTool(store.editor.tool === 'bgmove' ? 'select' : 'bgmove'));
 const removeBtn = Button(
   'Remove',
   () => {
     store.setPlan({ ...store.plan, background: null });
-    clearImage();
     bgImage?.close();
     bgImage = null;
     tools.setTool('select');
@@ -348,22 +373,26 @@ const removeBtn = Button(
 );
 const bgActions = document.createElement('div');
 bgActions.className = 'ui-row';
-bgActions.append(scaleBtn, moveBtn);
+bgActions.append(scaleBtn, measureBtn, moveBtn);
+const toggles = document.createElement('div');
+toggles.className = 'ui-row';
+toggles.append(showToggle.el, lockToggle.el);
 const opacityField = Field('Opacity', opacity.el);
-const bgPanel = Panel('Photo', addBtn, bgActions, opacityField, calBox, removeBtn, file);
-
-// Photo tracing is built but hidden for now; flip to true to bring it back.
-const SHOW_PHOTO_PANEL = false;
+const rotField = Field('Rotate (°)', rotInput.el);
+const bgBody = [toggles, opacityField, rotField, bgActions, scaleOut, measureOut, calBox, removeBtn];
+const bgPanel = Panel('Trace image', addBtn, ...bgBody, file);
 
 const photoreal = document.createElement('div');
+const plantsHost = document.createElement('div');
 ui.append(
   projPanel,
   gridPanel,
   Panel('Tool', toolRow, hint),
   Panel('Objects', palette),
   selPanel,
+  plantsHost,
   photoreal,
-  ...(SHOW_PHOTO_PANEL ? [bgPanel] : []),
+  bgPanel,
 );
 import('./photoreal/panel').then(({ createPhotorealPanel }) => {
   const pr = createPhotorealPanel(store, () => tools.setTool('place', VIEWPOINT), () => screenToWorld(store.view, w / 2, h / 2));
@@ -438,22 +467,42 @@ function syncUi() {
   }
 
   const bg = plan.background;
-  for (const el of [bgActions, opacityField, removeBtn]) el.hidden = !bg;
-  addBtn.textContent = bg ? 'Replace photo' : 'Add photo';
-  if (bg) opacity.set(bg.opacity, `${Math.round(bg.opacity * 100)}%`);
-  const cal = editor.tool === 'calibrate' && editor.calibration.length === 2;
+  for (const el of bgBody) el.hidden = !bg;
+  addBtn.textContent = bg ? 'Replace image' : 'Upload image';
+  const bgKey = `${store.currentId}:${bg ? 1 : 0}`;
+  if (bgKey !== bgFor) {
+    bgFor = bgKey;
+    bgImage?.close();
+    bgImage = null;
+    if (bg) loadImage(store.currentId).then((b) => void (bgFor === bgKey && setBgImage(b)));
+  }
+  if (bg) {
+    opacity.set(bg.opacity, `${Math.round(bg.opacity * 100)}%`);
+    showToggle.set(!bg.hidden);
+    lockToggle.set(!!bg.locked);
+    rotInput.set(bg.rot ?? 0);
+    const width = bg.width / unitM();
+    scaleOut.textContent = `Image is ${+width.toFixed(1)} ${plan.settings.unit} wide`;
+    for (const b of [scaleBtn, moveBtn]) b.disabled = !!bg.locked;
+    rotInput.el.disabled = !!bg.locked;
+  }
+  const twoPts = editor.calibration.length === 2;
+  const cal = editor.tool === 'calibrate' && twoPts;
   calBox.hidden = !cal;
-  if (cal) {
+  measureOut.hidden = !(editor.tool === 'measure' && twoPts);
+  if (twoPts) {
     const [a, b] = editor.calibration;
-    calField.querySelector('label, span')!.textContent = `Real distance (drawn ${(dist(a, b) / unitM()).toFixed(1)} ${plan.settings.unit})`;
+    const d = `${(dist(a, b) / unitM()).toFixed(1)} ${plan.settings.unit}`;
+    calLabel.textContent = `Drawn distance: ${d}`;
+    measureOut.textContent = `Distance: ${d}`;
   }
   scaleBtn.classList.toggle('is-active', editor.tool === 'calibrate');
+  measureBtn.classList.toggle('is-active', editor.tool === 'measure');
   moveBtn.classList.toggle('is-active', editor.tool === 'bgmove');
 }
 store.subscribe(syncUi);
 syncUi();
 resize();
-if (SHOW_PHOTO_PANEL) loadImage().then((b) => store.plan.background && setBgImage(b));
 
 readShareLink().then((shared) => {
   if (!shared) return;
@@ -642,7 +691,7 @@ document.body.append(shadeTip);
 let shadeKey = '';
 let shadeTimer = 0;
 function queueShade(force = false) {
-  if (!shadeOn && !lightOn) return;
+  if (!shadeOn && !lightOn && !fitPlant) return;
   const key = JSON.stringify([sunSettings(), north()]) + store.plan.objects.length;
   const objs = store.plan.objects;
   if (!force && key === shadeKey && objs === shadeObjs) return;
@@ -652,12 +701,61 @@ function queueShade(force = false) {
   shadeTimer = window.setTimeout(() => {
     shadeMap = computeShade(store.plan.objects, sunSamples(sunSettings(), north()));
     heatBitmap = shadeMap ? heatImage(shadeMap) : null;
+    buildFit();
     refreshSunPanel();
     drawShadeNow();
     schedule();
   }, 120);
 }
 let shadeObjs: unknown = null;
+const buildFit = () => (fitBitmap = fitPlant && shadeMap ? fitImage(shadeMap, fitPlant.sun) : null);
+
+// Plants: suggestions by sun, zone and region.
+let site: Site | null = null;
+let siteFor = '';
+let plantsApi: ReturnType<typeof import('./plants/panel').createPlantsPanel> | null = null;
+function refreshSite() {
+  const { lat, lon } = sunSettings();
+  const k = `${lat},${lon}`;
+  if (k === siteFor) return;
+  siteFor = k;
+  site = null;
+  plantsApi?.setSite(null);
+  loadSite(lat, lon).then((s) => {
+    if (siteFor !== k) return;
+    site = s;
+    plantsApi?.setSite(s);
+  });
+}
+function placePlant(pl: Plant) {
+  const step = gridMeters(store.plan.settings);
+  const c = screenToWorld(store.view, w / 2, h / 2);
+  const ww = fitToGrid(pl.spread, step);
+  const shape: ShapeObject = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    type: 'shape', kind: 'ellipse', x: snapTo(c.x - ww / 2, step), y: snapTo(c.y - ww / 2, step), w: ww, h: ww,
+    label: pl.name, surface: 'foliage', height: pl.height, locked: false,
+  };
+  store.setPlan({ ...store.plan, objects: [...store.plan.objects, shape] });
+  store.setEditor({ selectedIds: [shape.id], tool: 'select' });
+  toast(`Placed ${pl.name}`);
+}
+import('./plants/panel').then(({ createPlantsPanel }) => {
+  plantsApi = createPlantsPanel({
+    place: placePlant,
+    showFit(pl) {
+      fitPlant = pl;
+      buildFit();
+      if (pl) queueShade(true);
+      schedule();
+    },
+    unit: () => store.plan.settings.unit,
+  });
+  plantsHost.replaceWith(plantsApi.el);
+  plantsApi.setSite(site);
+});
+store.subscribe(refreshSite);
+refreshSite();
 store.subscribe(() => queueShade());
 canvas.addEventListener('pointermove', (e) => {
   const at = screenToWorld(store.view, e.offsetX, e.offsetY);
@@ -686,6 +784,9 @@ canvas.addEventListener('pointerup', (e) => {
   if (!months) return hidePop();
   const top = monthlyTop(sunSettings(), north());
   sunPop.replaceChildren();
+  const bars = document.createElement('div');
+  bars.className = 'ui-pop__bars';
+  sunPop.append(bars);
   months.forEach((h, i) => {
     const col = document.createElement('div');
     col.className = 'ui-pop__col';
@@ -700,11 +801,26 @@ canvas.addEventListener('pointerup', (e) => {
     mo.className = 'ui-pop__mo';
     mo.textContent = 'JFMAMJJASOND'[i];
     col.append(val, bar, mo);
-    sunPop.append(col);
+    bars.append(col);
   });
+  const hrs = seasonHours(months, sunSettings().lat);
+  const best = matchPlants(PLANTS, { sunHours: hrs, zone: site?.zone, region: site?.region }).slice(0, 4);
+  const plants = document.createElement('div');
+  plants.className = 'ui-pop__plants';
+  plants.append(`Top plants here:`);
+  for (const r of best) plants.append(Object.assign(document.createElement('span'), { textContent: r.plant.name + (r.native ? ' (native)' : '') }));
+  const all = document.createElement('button');
+  all.type = 'button';
+  all.textContent = 'See all';
+  all.addEventListener('click', () => {
+    hidePop();
+    plantsApi?.openWith(hrs);
+  });
+  plants.append(all);
+  sunPop.append(plants);
   sunPop.hidden = false;
   sunPop.style.left = `${Math.min(e.clientX + 12, innerWidth - 300)}px`;
-  sunPop.style.top = `${Math.min(e.clientY + 12, innerHeight - 160)}px`;
+  sunPop.style.top = `${Math.min(e.clientY + 12, innerHeight - 220)}px`;
 });
 addEventListener('keydown', (e) => e.key === 'Escape' && hidePop());
 

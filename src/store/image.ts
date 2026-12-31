@@ -1,7 +1,7 @@
 /** Tracing photo storage: the blob lives in IndexedDB (too big for localStorage). */
 const DB = 'landscapr';
 const STORE = 'files';
-const KEY = 'background';
+const key = (project: string) => `background:${project}`;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -21,9 +21,9 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   });
 }
 
-export const saveImage = (blob: Blob) => run('readwrite', (s) => s.put(blob, KEY)).catch(() => undefined);
-export const clearImage = () => run('readwrite', (s) => s.delete(KEY)).catch(() => undefined);
-export const loadImage = (): Promise<Blob | undefined> => run<Blob | undefined>('readonly', (s) => s.get(KEY)).catch(() => undefined);
+export const saveImage = (project: string, blob: Blob) => run('readwrite', (s) => s.put(blob, key(project))).catch(() => undefined);
+export const clearImage = (project: string) => run('readwrite', (s) => s.delete(key(project))).catch(() => undefined);
+export const loadImage = (project: string): Promise<Blob | undefined> => run<Blob | undefined>('readonly', (s) => s.get(key(project))).catch(() => undefined);
 
 export const putFile = (key: string, blob: Blob) => run('readwrite', (s) => s.put(blob, key)).catch(() => undefined);
 export const getFile = (key: string): Promise<Blob | undefined> => run<Blob | undefined>('readonly', (s) => s.get(key)).catch(() => undefined);

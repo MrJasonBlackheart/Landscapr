@@ -1,6 +1,6 @@
 import { defaultPlan, defaultView, type Plan, type Pt, type View } from '../model/plan';
 
-export type Tool = 'select' | 'line' | 'place' | 'calibrate' | 'bgmove';
+export type Tool = 'select' | 'line' | 'place' | 'calibrate' | 'measure' | 'bgmove';
 
 /** Transient editor state (not saved). */
 export interface EditorState {

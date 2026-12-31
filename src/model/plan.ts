@@ -265,6 +265,12 @@ export interface Background {
   width: number;
   aspect: number;
   opacity: number;
+  /** Hidden from the plan but kept, with its calibration. */
+  hidden?: boolean;
+  /** Locked photos can't be moved, rotated or re-calibrated. */
+  locked?: boolean;
+  /** Degrees clockwise about the photo's center; missing = 0. */
+  rot?: number;
 }
 
 /** A spot to render as a photoreal 360° panorama. Eye height is in meters. */

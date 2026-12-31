@@ -22,10 +22,16 @@ export function drawBackground(
   img: CanvasImageSource,
 ): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (bg.hidden) return;
   const p = worldToScreen(view, bg.x, bg.y);
+  const w = bg.width * view.zoom;
+  const h = w * bg.aspect;
   ctx.globalAlpha = bg.opacity;
-  ctx.drawImage(img, p.x, p.y, bg.width * view.zoom, bg.width * bg.aspect * view.zoom);
+  ctx.translate(p.x + w / 2, p.y + h / 2);
+  ctx.rotate(((bg.rot ?? 0) * Math.PI) / 180);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
   ctx.globalAlpha = 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 /** Draws plan objects and editor overlays in CSS pixels. */
@@ -171,7 +177,7 @@ export function drawObjects(
     }
   }
 
-  if (editor.tool === 'calibrate' && editor.calibration.length) {
+  if ((editor.tool === 'calibrate' || editor.tool === 'measure') && editor.calibration.length) {
     const pts = [...editor.calibration, ...(editor.calibration.length === 1 && editor.hover ? [editor.hover] : [])].map(sp);
     ctx.strokeStyle = c.selection;
     ctx.lineWidth = 2;

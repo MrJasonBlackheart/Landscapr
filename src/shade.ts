@@ -304,3 +304,20 @@ export function monthlyTop(cfg: SunSettings, north: number): number {
 
 /** Position 0..1 of `hours` on the shared monthly scale; drives both bar height and heat color. */
 export const monthlyFraction = (hours: number, top: number): number => Math.min(1, Math.max(0, hours / top));
+
+/** Blocky overlay of where a plant's sun range is met: solid inside it, lighter within an hour of it. */
+export function fitImage(m: ShadeMap, range: [number, number]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = m.nx;
+  c.height = m.ny;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(m.nx, m.ny);
+  for (let k = 0; k < m.hours.length; k++) {
+    const h = m.hours[k];
+    if (h < 0) continue;
+    if (h >= range[0] && h <= range[1]) img.data.set([46, 160, 90, 255], k * 4);
+    else if (h >= range[0] - 1 && h <= range[1] + 1) img.data.set([170, 215, 150, 160], k * 4);
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
