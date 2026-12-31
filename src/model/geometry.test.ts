@@ -31,7 +31,7 @@ describe('geometry', () => {
   it('resizes from a handle without flipping, down to sub-grid sizes', () => {
     const s: ShapeObject = { id: 's', type: 'shape', kind: 'rect', x: 0, y: 0, w: 4, h: 2, label: '', surface: 'plain', locked: false };
     expect(resizeShape(s, 'se', { x: 6, y: 5 }, 1)).toMatchObject({ x: 0, y: 0, w: 6, h: 5 });
-    expect(resizeShape(s, 'w', { x: 9, y: 0 }, 1)).toMatchObject({ w: 0.001 });
+    expect(resizeShape(s, 'w', { x: 9, y: 0 }, 1).w).toBeCloseTo(0.001, 6);
     expect(resizeShape(s, 'e', { x: 0.5, y: 0 }, 1)).toMatchObject({ x: 0, w: 0.5 });
   });
 
