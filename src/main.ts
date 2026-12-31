@@ -12,6 +12,7 @@ import { clearImage, loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
 import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, sunSamples, type ShadeMap } from './shade';
 import { makeShareLink, readShareLink } from './store/share';
+import { MIN_SIZE } from './model/geometry';
 import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle, toast } from './ui/components';
 
 const store = new Store();
@@ -257,8 +258,7 @@ const surfaceField = Field('Surface', surface.el);
 const setDim = (key: 'w' | 'h') => (v: number) =>
   edit((o) => {
     if (o.type !== 'shape') return o;
-    const step = gridMeters(store.plan.settings);
-    return { ...o, [key]: Math.max(step, Math.round((v * unitM()) / step) * step) };
+    return { ...o, [key]: Math.max(MIN_SIZE, v * unitM()) };
   });
 const width = NumberInput(1, setDim('w'), { min: 0 });
 const height = NumberInput(1, setDim('h'), { min: 0 });
@@ -414,8 +414,8 @@ function syncUi() {
     if (one) {
       label.set(one.label);
       surface.set(one.surface);
-      width.set(Math.round((one.w / unitM()) * 100) / 100);
-      height.set(Math.round((one.h / unitM()) * 100) / 100);
+      width.set(Math.round((one.w / unitM()) * 1000) / 1000);
+      height.set(Math.round((one.h / unitM()) * 1000) / 1000);
       height3d.set(Math.round((heightOf(one) / unitM()) * 100) / 100);
       raised.set(Math.round((raisedOf(one) / unitM()) * 100) / 100);
       layer.set(one.layer ?? 0);

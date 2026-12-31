@@ -145,6 +145,9 @@ export function shapeTouchesRect(s: ShapeObject, p: Pt, q: Pt): boolean {
 }
 
 /** Drag `handle` to the (snapped) point `to`; the opposite edges stay put and the box keeps at least one `step`. */
+/** Smallest shape side in meters (1 mm): sizes follow the grid step the pointer snaps to, not a minimum square. */
+export const MIN_SIZE = 0.001;
+
 export function resizeShape(s: ShapeObject, handle: Handle, to: Pt, step: number): ShapeObject {
   if (s.rot) {
     const c = centerOf(s);
@@ -156,10 +159,10 @@ export function resizeShape(s: ShapeObject, handle: Handle, to: Pt, step: number
   let y0 = s.y;
   let x1 = s.x + s.w;
   let y1 = s.y + s.h;
-  if (handle.includes('w')) x0 = Math.min(to.x, x1 - step);
-  if (handle.includes('e')) x1 = Math.max(to.x, x0 + step);
-  if (handle.includes('n')) y0 = Math.min(to.y, y1 - step);
-  if (handle.includes('s')) y1 = Math.max(to.y, y0 + step);
+  if (handle.includes('w')) x0 = Math.min(to.x, x1 - MIN_SIZE);
+  if (handle.includes('e')) x1 = Math.max(to.x, x0 + MIN_SIZE);
+  if (handle.includes('n')) y0 = Math.min(to.y, y1 - MIN_SIZE);
+  if (handle.includes('s')) y1 = Math.max(to.y, y0 + MIN_SIZE);
   return { ...s, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
