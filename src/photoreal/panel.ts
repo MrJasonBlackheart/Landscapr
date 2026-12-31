@@ -91,7 +91,7 @@ export function createPhotorealPanel(store: Store, placeViewpoint: () => void): 
           const name = TextInput(v.name, (t) =>
             store.setPlan({ ...store.plan, viewpoints: store.plan.viewpoints?.map((x) => (x.id === v.id ? { ...x, name: t } : x)) }),
           );
-          row.append(name.el, IconButton('Delete viewpoint', ICONS.trash, () => store.setPlan(withoutViewpoint(store.plan, v.id)), { variant: 'danger' }));
+          row.append(name.el, IconButton('View 360°', ICONS.eye, () => import('./viewer').then((m) => m.openViewer(store, v.id))), IconButton('Delete viewpoint', ICONS.trash, () => store.setPlan(withoutViewpoint(store.plan, v.id)), { variant: 'danger' }));
           return row;
         }),
       );

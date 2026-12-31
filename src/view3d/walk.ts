@@ -35,6 +35,7 @@ import {
 } from 'three';
 import { openingFrame, rotateAbout, shapeEdge } from '../model/geometry';
 import { openingSize, wallPieces } from './openings';
+import { FACES, toEquirect } from '../photoreal/equirect';
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 import { basesOf, heightOf, isGround, isPlainLabel, isPergola, surfaceOf, type LineObject, type OpeningObject, type Plan, type Pt, type ShapeObject } from '../model/plan';
@@ -62,6 +63,8 @@ export interface Walk {
   stop(): WalkPose;
   /** Moves the sun to `minutes` after local midnight on the configured day. */
   setSun(cfg: SunSettings, minutes: number, north: number): void;
+  /** Renders a 2:1 equirectangular JPEG panorama from `at` (plan meters) at `eye` height, once models have loaded. */
+  capture(at: Pt, eye: number, width: number): Promise<Blob>;
 }
 
 const hash = (s: string) => {
@@ -814,8 +817,36 @@ export function startWalk(canvas: HTMLCanvasElement, plan: Plan, start: Pt, pose
   };
   raf = requestAnimationFrame(frame);
 
+  const capture = async (at: Pt, eye: number, width: number): Promise<Blob> => {
+    for (let i = 0; i < 100 && pending > 0; i++) await new Promise((r) => setTimeout(r, 100));
+    cancelAnimationFrame(raf);
+    const size = Math.round(width / 4);
+    renderer.setPixelRatio(1);
+    renderer.setSize(size, size, false);
+    const cam = new PerspectiveCamera(90, 1, 0.1, 700);
+    cam.position.set(at.x, eye, at.y);
+    sun.target.position.set(at.x, 0, at.y);
+    sun.position.set(at.x + sunDir.x * 80, sunDir.y * 80, at.y + sunDir.z * 80);
+    const tmp = document.createElement('canvas');
+    tmp.width = tmp.height = size;
+    const t2 = tmp.getContext('2d', { willReadFrequently: true })!;
+    const faces = FACES.map((f) => {
+      cam.up.set(...f.up);
+      cam.lookAt(at.x + f.forward[0], eye + f.forward[1], at.y + f.forward[2]);
+      renderer.render(scene, cam);
+      t2.drawImage(renderer.domElement, 0, 0, size, size);
+      return t2.getImageData(0, 0, size, size).data;
+    });
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = width / 2;
+    out.getContext('2d')!.putImageData(toEquirect(faces, size, width), 0, 0);
+    return new Promise<Blob>((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('encode'))), 'image/jpeg', 0.9));
+  };
+
   return {
     setSun,
+    capture,
     stop() {
       const last = { x: pos.x, y: pos.z, yaw, pitch };
       stopped = true;
