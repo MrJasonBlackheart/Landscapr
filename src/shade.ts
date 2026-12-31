@@ -293,3 +293,14 @@ export function monthlySun(m: ShadeMap, x: number, y: number, cfg: SunSettings, 
     return (lit * 10) / 60;
   });
 }
+
+/** The most direct sun a spot could get on any month's 15th (no obstructions): the one shared top of every monthly bar chart. */
+export function monthlyTop(cfg: SunSettings, north: number): number {
+  const year = cfg.date.slice(0, 4);
+  let best = 0;
+  for (let mo = 1; mo <= 12; mo++) best = Math.max(best, sunSamples({ ...cfg, date: `${year}-${String(mo).padStart(2, '0')}-15` }, north).length);
+  return Math.max(1, (best * 10) / 60);
+}
+
+/** Position 0..1 of `hours` on the shared monthly scale; drives both bar height and heat color. */
+export const monthlyFraction = (hours: number, top: number): number => Math.min(1, Math.max(0, hours / top));

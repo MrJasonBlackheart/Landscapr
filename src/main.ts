@@ -10,7 +10,7 @@ import { drawBackground, drawObjects } from './canvas/draw';
 import { screenToWorld, sliderToZoom, worldToScreen, zoomAt, zoomToSlider } from './canvas/viewport';
 import { clearImage, loadImage, saveImage } from './store/image';
 import { clockLabel, defaultSun, sunAt, sunTimes } from './sun';
-import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, sunSamples, type ShadeMap } from './shade';
+import { SUN_BANDS, bandOf, computeShade, hoursAt, litMask, shadeImage, heatImage, heatColor, maxHours, monthlySun, monthlyTop, monthlyFraction, sunSamples, type ShadeMap } from './shade';
 import { makeShareLink, readShareLink } from './store/share';
 import { MIN_SIZE } from './model/geometry';
 import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle, toast } from './ui/components';
@@ -676,7 +676,7 @@ canvas.addEventListener('pointerup', (e) => {
   const at = screenToWorld(store.view, e.offsetX, e.offsetY);
   const months = monthlySun(shadeMap, at.x, at.y, sunSettings(), north());
   if (!months) return hidePop();
-  const top = Math.max(1, ...months);
+  const top = monthlyTop(sunSettings(), north());
   sunPop.replaceChildren();
   months.forEach((h, i) => {
     const col = document.createElement('div');
@@ -686,8 +686,8 @@ canvas.addEventListener('pointerup', (e) => {
     val.textContent = h.toFixed(1);
     const bar = document.createElement('div');
     bar.className = 'ui-pop__bar';
-    bar.style.height = `${(h / top) * 80}px`;
-    bar.style.background = `rgb(${heatColor(h / top).map(Math.round).join(',')})`;
+    bar.style.height = `${monthlyFraction(h, top) * 80}px`;
+    bar.style.background = `rgb(${heatColor(monthlyFraction(h, top)).map(Math.round).join(',')})`;
     const mo = document.createElement('span');
     mo.className = 'ui-pop__mo';
     mo.textContent = 'JFMAMJJASOND'[i];
@@ -696,7 +696,7 @@ canvas.addEventListener('pointerup', (e) => {
   });
   const unit = document.createElement('span');
   unit.className = 'ui-pop__unit';
-  unit.textContent = 'sun h/day';
+  unit.textContent = `sun h/day · full bar ${top.toFixed(1)} h`;
   sunPop.append(unit);
   sunPop.hidden = false;
   sunPop.style.left = `${Math.min(e.clientX + 12, innerWidth - 300)}px`;

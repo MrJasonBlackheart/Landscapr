@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeShade, hoursAt, litMask, monthlySun } from './shade';
+import { computeShade, hoursAt, litMask, monthlySun, monthlyFraction } from './shade';
 import type { LineObject, ShapeObject } from './model/plan';
 
 const wall: LineObject = { id: 'w', type: 'line', a: { x: 0, y: -5 }, b: { x: 0, y: 5 }, dashed: false, locked: false, chain: 'c', height: 10 };
@@ -55,5 +55,15 @@ describe('roofs', () => {
     const m = computeShade([roof], [{ azimuth: 180, altitude: 70 }], 60)!;
     expect(hoursAt(m, 2, 2)).toBe(0);
     expect(hoursAt(m, 2, 5.5)).toBeGreaterThan(0.9);
+  });
+});
+
+describe('monthly popup scale', () => {
+  it('maps equal hours to equal positions regardless of the chart, clamped to 0..1', () => {
+    expect(monthlyFraction(6, 12)).toBe(0.5);
+    expect(monthlyFraction(6, 12)).toBe(monthlyFraction(6, 12));
+    expect(monthlyFraction(3, 12)).toBeLessThan(monthlyFraction(6, 12));
+    expect(monthlyFraction(20, 12)).toBe(1);
+    expect(monthlyFraction(-1, 12)).toBe(0);
   });
 });
