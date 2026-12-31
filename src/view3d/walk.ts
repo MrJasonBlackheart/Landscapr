@@ -291,7 +291,7 @@ function buildModel(s: ShapeObject, def: ModelDef): Group {
 /** Surfaces that are ground cover or planting, never furniture, so labels there skip catalog lookup. */
 const PLANTER_ID = 'planter_box_01';
 const PLANTER_LABEL = /planter|raised bed|garden (bed|box)|window box/i;
-const isBed = (s: ShapeObject) => (s.surface === 'mulch' || s.surface === 'soil') && !(s.w < 0.3 || s.h < 0.3);
+const isBed = (s: ShapeObject) => s.surface === 'mulch' && !(s.w < 0.3 || s.h < 0.3);
 
 /** A garden bed: the box at the user's height, filled with rows of vegetables that grow above it. */
 function buildVeggieBed(s: ShapeObject): Group {
