@@ -208,17 +208,28 @@ const overlaps = (a: ShapeObject, b: ShapeObject) => {
   return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
 };
 
-/** Height of each shape's underside in 3D: its raised value, or for a higher layer the top of the lower-layer shapes it overlaps. */
+/** A roof with no elevation of its own: it sits on top of the buildings under it instead of at a fixed height. */
+const autoRoof = (s: ShapeObject) => s.surface === 'roof' && s.raised === undefined;
+const MIN_WALL = 1;
+
+/**
+ * Height of each shape's underside in 3D: its raised value, or for a higher layer the top of the lower-layer shapes
+ * it overlaps. An unraised roof rests on the tallest solid shape beneath it.
+ */
 export function basesOf(shapes: ShapeObject[]): Map<string, number> {
   const base = new Map<string, number>();
   const done: ShapeObject[] = [];
-  const byLayer = [...shapes].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
+  const byLayer = [...shapes].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0) || +autoRoof(a) - +autoRoof(b));
   for (const s of byLayer) {
     const lift = raisedOf(s);
     let b = lift;
     if (!lift && (s.layer ?? 0) > 0)
       for (const o of done)
         if ((o.layer ?? 0) < (s.layer ?? 0) && o.surface !== 'water' && !canopyOf(o) && overlaps(s, o)) b = Math.max(b, base.get(o.id)! + heightOf(o));
+    if (autoRoof(s)) {
+      const under = shapes.filter((o) => o !== s && o.surface !== 'roof' && o.surface !== 'water' && !canopyOf(o) && !isGround(o) && heightOf(o) >= MIN_WALL && overlaps(s, o));
+      if (under.length) b = Math.max(...under.map((o) => (base.get(o.id) ?? 0) + heightOf(o)));
+    }
     base.set(s.id, b);
     done.push(s);
   }

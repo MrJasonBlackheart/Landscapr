@@ -1,5 +1,5 @@
 import { pointInShape } from './model/geometry';
-import { basesOf, boundsOf, canopyOf, heightOf, type LineObject, type PlanObject, type ShapeObject } from './model/plan';
+import { basesOf, boundsOf, canopyOf, heightOf, raisedOf, type LineObject, type PlanObject, type ShapeObject } from './model/plan';
 import { sunAt, type SunSettings } from './sun';
 
 /** Things shorter than this (beds, paving, lawn) don't cast shade that matters. */
@@ -110,7 +110,10 @@ export function computeShade(all: PlanObject[], samples: SunSample[], stepMin = 
   grow(true);
   grow(false);
   for (const o of objects) {
-    const cover = o.type === 'shape' ? canopyOf(o) : null;
+    const c0 = o.type === 'shape' ? canopyOf(o) : null;
+    // An unraised roof follows the buildings beneath it.
+    const shift = o.type === 'shape' && c0 && raisedOf(o) > 0 ? (bases.get(o.id) ?? raisedOf(o)) - raisedOf(o) : 0;
+    const cover = c0 && { lo: c0.lo + shift, hi: c0.hi + shift };
     if (!casts(o) && !cover) continue;
     if (o.type === 'shape') {
       const s: ShapeObject = o;

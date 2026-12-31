@@ -135,7 +135,7 @@ function greenhouse(): Group {
     p.rotation.z = -s * pitch;
   }
   box(g, 0.08, 0.08, D, frame, 0, R - 0.02, 0);
-  for (const sx of [-1, 1]) for (let i = 0; i <= 4; i++) box(g, 0.05, H, 0.05, frame, sx * W / 2, 0.3, -D / 2 + (i * D) / 4);
+  for (const sx of [-1, 1]) for (let i = 0; i <= 4; i++) box(g, 0.05, H - 0.3, 0.05, frame, sx * W / 2, 0.3, -D / 2 + (i * D) / 4);
   for (let i = 0; i <= 4; i++) {
     const z = -D / 2 + (i * D) / 4;
     for (const s of [-1, 1]) box(g, len, 0.04, 0.04, frame, s * (W / 4), H + (R - H) / 2, z).rotation.z = -s * pitch;

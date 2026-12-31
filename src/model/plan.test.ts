@@ -51,3 +51,17 @@ describe('_0 label suffix', () => {
     expect(isGround(shape('ground_0'))).toBe(true);
   });
 });
+
+describe('roof elevation', () => {
+  const at = (id: string, p: Partial<ShapeObject>): ShapeObject => ({ ...shape('x'), id, ...p });
+  it('rests an unraised roof on top of the building under it', () => {
+    const house = at('house', { w: 4, h: 4, height: 3.5 });
+    const roof = at('roof', { w: 4, h: 4, surface: 'roof' });
+    expect(basesOf([house, roof]).get('roof')).toBe(3.5);
+    expect(basesOf([roof, { ...house, height: 5 }]).get('roof')).toBe(5);
+  });
+  it('keeps the default height with nothing underneath and honours an explicit elevation', () => {
+    expect(basesOf([at('roof', { surface: 'roof' })]).get('roof')).toBe(2.44);
+    expect(basesOf([at('house', { height: 3.5 }), at('roof', { surface: 'roof', raised: 4 })]).get('roof')).toBe(4);
+  });
+});
