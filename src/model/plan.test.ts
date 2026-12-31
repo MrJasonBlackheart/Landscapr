@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GROUND_HEIGHT, isPlainLabel, shownLabel, basesOf, drawOrder, heightOf, isGround, surfaceOf, type ShapeObject } from './plan';
+import { GROUND_HEIGHT, isPlainLabel, shownLabel, basesOf, drawOrder, heightOf, isGround, surfaceOf, nextViewpointName, withoutViewpoint, defaultPlan, type ShapeObject } from './plan';
 
 const shape = (label: string): ShapeObject => ({ id: 'a', type: 'shape', kind: 'rect', x: 0, y: 0, w: 1, h: 1, label, surface: 'plain', locked: false });
 
@@ -63,5 +63,19 @@ describe('roof elevation', () => {
   it('keeps the default height with nothing underneath and honours an explicit elevation', () => {
     expect(basesOf([at('roof', { surface: 'roof' })]).get('roof')).toBe(2.44);
     expect(basesOf([at('house', { height: 3.5 }), at('roof', { surface: 'roof', raised: 4 })]).get('roof')).toBe(4);
+  });
+});
+
+describe('viewpoints', () => {
+  it('names new viewpoints without clashing', () => {
+    const vp = (n: number) => ({ id: `v${n}`, name: `Viewpoint ${n}`, x: 0, y: 0, eye: 1.6 });
+    expect(nextViewpointName([])).toBe('Viewpoint 1');
+    expect(nextViewpointName([vp(2)])).toBe('Viewpoint 3');
+  });
+  it('unlinks photos when a viewpoint is removed', () => {
+    const plan = { ...defaultPlan(), viewpoints: [{ id: 'a', name: 'A', x: 0, y: 0, eye: 1.6 }], photos: [{ id: 'p', kind: 'space' as const, name: 'p', viewpointId: 'a' }] };
+    const out = withoutViewpoint(plan, 'a');
+    expect(out.viewpoints).toEqual([]);
+    expect(out.photos?.[0].viewpointId).toBeUndefined();
   });
 });

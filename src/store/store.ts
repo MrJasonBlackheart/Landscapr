@@ -79,7 +79,8 @@ export class Store {
 
   setPlan(plan: Plan): void {
     if (this.readOnly) return;
-    if (plan.objects !== this.plan.objects || plan.settings !== this.plan.settings || plan.background !== this.plan.background) {
+    if (plan.objects !== this.plan.objects || plan.settings !== this.plan.settings || plan.background !== this.plan.background ||
+      plan.viewpoints !== this.plan.viewpoints || plan.photos !== this.plan.photos) {
       const now = Date.now();
       const log = this.gesture ? !this.gestureLogged : now - this.lastEdit > 500;
       if (log) {

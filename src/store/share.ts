@@ -18,7 +18,7 @@ const fromB64Url = (s: string) =>
 const PREFIXES = { edit: '#share=', view: '#view=' } as const;
 export type LinkKind = keyof typeof PREFIXES;
 
-const payload = (name: string, plan: Plan) => JSON.stringify({ v: 1, name, plan: { ...plan, background: null } });
+const payload = (name: string, plan: Plan) => JSON.stringify({ v: 1, name, plan: { ...plan, background: null, photos: undefined } });
 
 function parse(text: string): Shared | null {
   try {

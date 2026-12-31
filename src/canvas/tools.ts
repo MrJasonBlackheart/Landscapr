@@ -19,7 +19,7 @@ import {
   translate,
   type Handle,
 } from '../model/geometry';
-import { OPENINGS, PRESETS, drawOrder, gridMeters, type LineObject, type OpeningObject, type PlanObject, type Pt, type ShapeObject } from '../model/plan';
+import { EYE_HEIGHT, OPENINGS, PRESETS, VIEWPOINT, drawOrder, gridMeters, nextViewpointName, type Viewpoint, type LineObject, type OpeningObject, type PlanObject, type Pt, type ShapeObject } from '../model/plan';
 import type { Store, Tool } from '../store/store';
 import { gridLevel, screenToWorld } from './viewport';
 
@@ -32,6 +32,7 @@ const isTyping = (t: EventTarget | null) =>
 
 type Drag =
   | { kind: 'vertex'; at: Pt }
+  | { kind: 'viewpoint'; id: string }
   | { kind: 'rotate'; id: string }
   | { kind: 'slide'; id: string }
   | { kind: 'resize'; id: string; handle: Handle }
@@ -173,6 +174,13 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
     const { selectedIds } = store.editor;
     const w = worldAt(e);
     const tol = (HIT_PX * 1.5) / store.view.zoom;
+    const grab = (store.plan.viewpoints ?? []).find((v) => Math.hypot(v.x - w.x, v.y - w.y) <= tol);
+    if (grab) {
+      store.setEditor({ selectedIds: [] });
+      drag = { kind: 'viewpoint', id: grab.id };
+      el.setPointerCapture(e.pointerId);
+      return;
+    }
     const only = selectedIds.length === 1 ? objects().find((o) => o.id === selectedIds[0]) : undefined;
     if (only && !only.locked) {
       if (only.type === 'line') {
@@ -253,6 +261,12 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
       const closes = draft.count >= 2 && samePt(p, draft.first);
       store.setEditor({ draft: closes ? null : { ...draft, last: p, count: draft.count + 1 } });
     } else if (tool === 'place') {
+      if (placing === VIEWPOINT) {
+        const vp: Viewpoint = { id: newId(), name: nextViewpointName(store.plan.viewpoints), ...snapAt(e), eye: EYE_HEIGHT };
+        store.setPlan({ ...store.plan, viewpoints: [...(store.plan.viewpoints ?? []), vp] });
+        setTool('select');
+        return;
+      }
       const kind = OPENINGS.find((o) => o.id === placing);
       if (kind) {
         const at = nearestHost(worldAt(e), objects(), (HIT_PX * 2) / store.view.zoom);
@@ -284,7 +298,11 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   el.addEventListener('pointermove', (e) => {
     if (frozen() || isPanning()) return;
     const { tool } = store.editor;
-    if (drag?.kind === 'vertex') {
+    if (drag?.kind === 'viewpoint') {
+      const to = snapAt(e);
+      const id = drag.id;
+      store.setPlan({ ...store.plan, viewpoints: store.plan.viewpoints?.map((v) => (v.id === id ? { ...v, x: to.x, y: to.y } : v)) });
+    } else if (drag?.kind === 'vertex') {
       const to = snapAt(e);
       if (!samePt(to, drag.at)) {
         const moved = moveVertex(objects().filter((o): o is LineObject => o.type === 'line'), drag.at, to);

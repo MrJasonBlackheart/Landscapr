@@ -123,6 +123,22 @@ export function drawObjects(
     ctx.stroke();
   }
 
+  for (const v of plan.viewpoints ?? []) {
+    const p = sp(v);
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = c.selection;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = c.selection;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (!outlineOnly) label(ctx, v.name, p.x, p.y - 20, c, c.selection);
+  }
+
   if (editor.marquee) {
     const a = sp(editor.marquee.a);
     const b = sp(editor.marquee.b);

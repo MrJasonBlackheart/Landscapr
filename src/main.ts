@@ -1,6 +1,6 @@
 import './styles/tokens.css';
 import './styles/app.css';
-import { DEFAULT_ZOOM, heightOf, LINE_TEXTURES, OPENINGS, PRESETS, raisedOf, SURFACES, UNITS, gridMeters, type OpeningObject, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
+import { VIEWPOINT, DEFAULT_ZOOM, heightOf, LINE_TEXTURES, OPENINGS, PRESETS, raisedOf, SURFACES, UNITS, gridMeters, type OpeningObject, type PlanObject, type ShapeObject, type Surface, type Unit } from './model/plan';
 import { calibrateBackground, dist } from './model/geometry';
 import { Store, type Tool } from './store/store';
 import { drawGrid, type GridColors } from './canvas/grid';
@@ -355,14 +355,21 @@ const bgPanel = Panel('Photo', addBtn, bgActions, opacityField, calBox, removeBt
 // Photo tracing is built but hidden for now; flip to true to bring it back.
 const SHOW_PHOTO_PANEL = false;
 
+const photoreal = document.createElement('div');
 ui.append(
   projPanel,
   gridPanel,
   Panel('Tool', toolRow, hint),
   Panel('Objects', palette),
   selPanel,
+  photoreal,
   ...(SHOW_PHOTO_PANEL ? [bgPanel] : []),
 );
+import('./photoreal/panel').then(({ createPhotorealPanel }) => {
+  const pr = createPhotorealPanel(store, () => tools.setTool('place', VIEWPOINT));
+  photoreal.replaceWith(pr.el);
+  store.subscribe(pr.refresh);
+});
 
 const slider = Slider((t) => {
   const { view } = store;
@@ -387,8 +394,9 @@ function syncUi() {
   const pct = (view.zoom / DEFAULT_ZOOM) * 100;
   slider.set(zoomToSlider(view.zoom, DEFAULT_ZOOM), `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`);
   toolSeg.set(editor.tool === 'line' ? 'line' : 'select');
-  hint.textContent = hints[editor.tool];
-  hint.hidden = !hints[editor.tool];
+  const placingVp = editor.tool === 'place' && editor.placing === VIEWPOINT;
+  hint.textContent = placingVp ? 'Click the canvas to place the viewpoint. Esc cancels.' : hints[editor.tool];
+  hint.hidden = !hint.textContent;
   for (const { id, t } of tiles) t.set(editor.tool === 'place' && editor.placing === id);
 
   const picked = plan.objects.filter((o) => editor.selectedIds.includes(o.id));

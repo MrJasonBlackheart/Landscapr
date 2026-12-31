@@ -267,10 +267,50 @@ export interface Background {
   opacity: number;
 }
 
+/** A spot to render as a photoreal 360° panorama. Eye height is in meters. */
+export interface Viewpoint {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  eye: number;
+}
+
+/** A reference photo for the photoreal render. The image itself lives in IndexedDB (see store/photos.ts). */
+export interface PhotoRef {
+  id: string;
+  kind: 'space' | 'inspiration';
+  name: string;
+  /** Space photos only: the viewpoint this photo was taken near. */
+  viewpointId?: string;
+}
+
 export interface Plan {
   settings: PlanSettings;
   objects: PlanObject[];
   background: Background | null;
+  viewpoints?: Viewpoint[];
+  photos?: PhotoRef[];
+}
+
+export const EYE_HEIGHT = 1.6;
+/** The `placing` id the place tool uses for dropping a viewpoint. */
+export const VIEWPOINT = 'viewpoint';
+
+/** Next default name: "Viewpoint 1", "Viewpoint 2", ... skipping names already taken. */
+export function nextViewpointName(vps: Viewpoint[] = []): string {
+  let n = vps.length + 1;
+  while (vps.some((v) => v.name === `Viewpoint ${n}`)) n++;
+  return `Viewpoint ${n}`;
+}
+
+/** Removing a viewpoint also unlinks the space photos that pointed at it. */
+export function withoutViewpoint(plan: Plan, id: string): Plan {
+  return {
+    ...plan,
+    viewpoints: (plan.viewpoints ?? []).filter((v) => v.id !== id),
+    photos: plan.photos?.map((p) => (p.viewpointId === id ? { ...p, viewpointId: undefined } : p)),
+  };
 }
 
 /** Pan/zoom. screen = world * zoom + (x, y). zoom is pixels per meter. */
