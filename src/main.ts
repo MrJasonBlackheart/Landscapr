@@ -17,7 +17,7 @@ import { matchPlants, seasonHours } from './plants/match';
 import type { Site } from './plants/climate';
 import { makeShareLink, readShareLink } from './store/share';
 import { MIN_SIZE, fitToGrid, snap as snapTo } from './model/geometry';
-import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Segmented, Select, Slider, TextInput, Toggle, toast } from './ui/components';
+import { Button, Field, ICONS, IconButton, LockToggle, NumberInput, PaletteButton, Panel, Section, Segmented, Select, Slider, TextInput, Toggle, toast } from './ui/components';
 
 const store = new Store();
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -380,7 +380,7 @@ toggles.append(showToggle.el, lockToggle.el);
 const opacityField = Field('Opacity', opacity.el);
 const rotField = Field('Rotate (°)', rotInput.el);
 const bgBody = [toggles, opacityField, rotField, bgActions, scaleOut, measureOut, calBox, removeBtn];
-const bgPanel = Panel('Trace image', addBtn, ...bgBody, file);
+gridPanel.append(Section('Trace image', addBtn, ...bgBody, file));
 
 const photoreal = document.createElement('div');
 const plantsHost = document.createElement('div');
@@ -392,7 +392,6 @@ ui.append(
   selPanel,
   plantsHost,
   photoreal,
-  bgPanel,
 );
 import('./photoreal/panel').then(({ createPhotorealPanel }) => {
   const pr = createPhotorealPanel(store, () => tools.setTool('place', VIEWPOINT), () => screenToWorld(store.view, w / 2, h / 2));
