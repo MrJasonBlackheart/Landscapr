@@ -140,7 +140,14 @@ export function attachTools(el: HTMLElement, store: Store, isPanning: () => bool
   let clipboard: PlanObject[] = [];
   let pasteCount = 0;
   addEventListener('keydown', (e) => {
-    if (el.hidden || !e.metaKey || isTyping(e.target)) return;
+    if (el.hidden || isTyping(e.target)) return;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'x') {
+      if (!store.editor.selectedIds.length) return;
+      e.preventDefault();
+      deleteSelected();
+      return;
+    }
+    if (!e.metaKey) return;
     if (e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) store.redo();
