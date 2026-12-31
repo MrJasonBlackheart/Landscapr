@@ -226,6 +226,9 @@
   background: var(--color-surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-panel);
+  box-sizing: border-box;
+  width: 284px;
+  height: 136px;
 }
 .ui-pop__col {
   display: flex;
@@ -240,14 +243,9 @@
   border-radius: 2px 2px 0 0;
 }
 .ui-pop__val,
-.ui-pop__mo,
-.ui-pop__unit {
+.ui-pop__mo {
   font-size: 10px;
   color: var(--color-text-muted);
-}
-.ui-pop__unit {
-  align-self: flex-start;
-  margin-left: var(--space-2);
 }
 .ui-actions {
   display: flex;

@@ -694,13 +694,9 @@ canvas.addEventListener('pointerup', (e) => {
     col.append(val, bar, mo);
     sunPop.append(col);
   });
-  const unit = document.createElement('span');
-  unit.className = 'ui-pop__unit';
-  unit.textContent = `sun h/day · full bar ${top.toFixed(1)} h`;
-  sunPop.append(unit);
   sunPop.hidden = false;
   sunPop.style.left = `${Math.min(e.clientX + 12, innerWidth - 300)}px`;
-  sunPop.style.top = `${Math.min(e.clientY + 12, innerHeight - 170)}px`;
+  sunPop.style.top = `${Math.min(e.clientY + 12, innerHeight - 160)}px`;
 });
 addEventListener('keydown', (e) => e.key === 'Escape' && hidePop());
 
