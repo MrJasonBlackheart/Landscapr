@@ -154,8 +154,7 @@ toolRow.className = 'ui-inline';
 toolRow.append(toolSeg.el);
 
 const normDeg = (v: number) => ((Math.round(v) % 360) + 360) % 360;
-const northInput = NumberInput(s.north ?? 0, (v) => update({ north: normDeg(v) }), { signed: true, step: 1 });
-const gridPanel = Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el), Field('North (°)', northInput.el));
+const gridPanel = Panel('Grid', Field('Unit', unit.el), Field('Size of one square', size.el));
 snap.el.classList.add('ui-panel__corner');
 gridPanel.append(snap.el);
 
@@ -417,7 +416,6 @@ function syncUi() {
   size.set(plan.settings.gridSize);
   unit.set(plan.settings.unit);
   snap.set(plan.settings.snap !== false);
-  northInput.set(plan.settings.north ?? 0);
   compassUi.querySelector('#needle')?.setAttribute('transform', `rotate(${plan.settings.north ?? 0})`);
   const pct = (view.zoom / DEFAULT_ZOOM) * 100;
   slider.set(zoomToSlider(view.zoom, DEFAULT_ZOOM), `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`);
